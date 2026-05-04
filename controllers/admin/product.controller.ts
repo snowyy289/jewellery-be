@@ -49,6 +49,7 @@ export const index = async (req: Request, res: Response) => {
 
     const products = await Product.find(find)
       .populate("category_id", "title")
+      .populate("brand_id", "title")
       .populate("createBy", "fullName")
       .populate("updateBy", "fullName")
       .sort(sortQuery)
@@ -134,6 +135,7 @@ export const detail = async (req: Request, res: Response) => {
 
     const product = await Product.findOne({ _id: req.params.id, deleted: false })
       .populate("category_id", "title slug")
+      .populate("brand_id", "title")
       .populate("createBy", "fullName")
       .populate("updateBy", "fullName");
 

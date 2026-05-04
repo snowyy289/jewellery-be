@@ -44,6 +44,11 @@ export const productCreatePost = (req: Request, res: Response, next: NextFunctio
         'string.empty': 'Danh mục không được để trống',
         'any.required': 'Danh mục là bắt buộc'
       }),
+    brand_id: Joi.string().required()
+      .messages({
+        'string.empty': 'Thương hiệu không được để trống',
+        'any.required': 'Thương hiệu là bắt buộc'
+      }),
     thumbnail: Joi.string().allow(''),
     images: Joi.array().items(Joi.string()),
     featured: Joi.boolean().default(false),
@@ -103,6 +108,7 @@ export const productEditPatch = (req: Request, res: Response, next: NextFunction
         'string.max': 'Mã SKU không được vượt quá 50 ký tự'
       }),
     category_id: Joi.string(),
+    brand_id: Joi.string(),
     thumbnail: Joi.string().allow(''),
     images: Joi.array().items(Joi.string()),
     featured: Joi.boolean(),

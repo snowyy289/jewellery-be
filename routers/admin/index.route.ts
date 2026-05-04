@@ -11,6 +11,7 @@ import stockImportRoutes from "./stock-import.route";
 import stockExportRoutes from "./stock-export.route";
 import bannerRoutes from "./banner.route";
 import articleRoutes from "./article.route";
+import brandRoutes from "./brand.route";
 import { verifyToken } from "../../middlewares/auth.middleware";
 
 const router = Router();
@@ -30,5 +31,6 @@ router.use('/stock-imports', verifyToken, stockImportRoutes);
 router.use('/stock-exports', verifyToken, stockExportRoutes);
 router.use('/banners', verifyToken, bannerRoutes);
 router.use('/articles', verifyToken, articleRoutes);
+router.use('/brands', verifyToken, brandRoutes);
 
 export default router;

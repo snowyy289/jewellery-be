@@ -41,6 +41,11 @@ const schema = new mongoose.Schema(
       ref: 'Category',
       required: true
     },
+    brand_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Brand',
+      required: true
+    },
     
     // Media
     thumbnail: String,

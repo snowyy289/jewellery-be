@@ -28,7 +28,7 @@ export const storage = (folderName: string) => new CloudinaryStorage({
  * @param {string} fileBuffer - The file buffer or base64 string
  * @param {string} folder - The folder to store the image in
  */
-export const uploadToCloudinary = (fileBuffer: any, folder: string = 'cosmetic-eco'): Promise<any> => {
+export const uploadToCloudinary = (fileBuffer: any, folder: string = 'jewelry-eco'): Promise<any> => {
     return new Promise((resolve, reject) => {
         cloudinary.uploader.upload_stream(
             {
