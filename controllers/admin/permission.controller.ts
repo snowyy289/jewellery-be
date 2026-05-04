@@ -1,16 +1,17 @@
 import { Request, Response } from "express";
-import Permission from "../../models/permission.model";
+import { permissionService } from "../../services/admin/permission.service";
 import { permissionList } from "../../config/permisstion";
 
 // [GET] /admin/permissions
 export const index = async (req: Request, res: Response) => {
   try {
-    const permissions = await Permission.find({ deleted: false }).sort({ createdAt: "desc" });
+    const permissions = await permissionService.findAll();
     res.json({
       code: "success",
       permissions: permissions
     });
   } catch (error) {
+    console.error("Permission index error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -20,7 +21,6 @@ export const createPost = async (req: Request, res: Response) => {
   try {
     const reqAuth = req as any;
     
-    // Check quyền (với hê hán cũ thì check bằng string)
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("permission-create");
     if (reqAuth.permissions && !hasPermission) {
       res.json({
@@ -30,26 +30,25 @@ export const createPost = async (req: Request, res: Response) => {
       return;
     }
 
-    if (reqAuth.account) {
-      req.body.createBy = reqAuth.account.id;
-      req.body.updateBy = reqAuth.account.id;
-    }
-
-    // Check unique value
-    const exists = await Permission.findOne({ value: req.body.value, deleted: false });
+    const exists = await permissionService.findByValue(req.body.value);
     if (exists) {
       res.json({ code: "error", message: "Mã quyền này đã tồn tại!" });
       return;
     }
 
-    const newRecord = new Permission(req.body);
-    await newRecord.save();
+    if (reqAuth.account) {
+      req.body.createBy = reqAuth.account.id;
+      req.body.updateBy = reqAuth.account.id;
+    }
+
+    await permissionService.create(req.body);
     
     res.json({
       code: "success",
       message: "Tạo quyền thành công"
     });
   } catch (error) {
+    console.error("Permission create error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -140,28 +139,11 @@ export const syncPermissions = async (req: Request, res: Response) => {
       { ...permissionList[49], group: "Cài đặt" },
     ];
 
-    let syncedCount = 0;
-    let skippedCount = 0;
-
-    for (const item of dataToSync) {
-      const exists = await Permission.findOne({ value: item.value, deleted: false });
-      if (!exists) {
-        const newPermission = new Permission({
-          title: item.label,
-          value: item.value,
-          group: item.group,
-          description: `Quyền thuộc nhóm ${item.group}`
-        });
-        await newPermission.save();
-        syncedCount++;
-      } else {
-        skippedCount++;
-      }
-    }
+    const result = await permissionService.sync(dataToSync);
     
     res.json({
       code: "success",
-      message: `Đồng bộ thành công! Thêm mới: ${syncedCount}, Đã tồn tại: ${skippedCount}`
+      message: `Đồng bộ thành công! Thêm mới: ${result.syncedCount}, Đã tồn tại: ${result.skippedCount}`
     });
   } catch (error) {
     console.error("Sync permissions error:", error);
@@ -183,38 +165,26 @@ export const editPatch = async (req: Request, res: Response) => {
       return;
     }
 
-    const id = req.params.id;
-
-    if (reqAuth.account) {
-      req.body.updateBy = reqAuth.account.id;
-    }
-
-    // Check unique value (excluding current)
     if (req.body.value) {
-      const exists = await Permission.findOne({ 
-        value: req.body.value, 
-        _id: { $ne: id },
-        deleted: false 
-      });
+      const exists = await permissionService.findByValue(req.body.value, req.params.id as string);
       if (exists) {
         res.json({ code: "error", message: "Mã quyền này đã trùng với quyền khác!" });
         return;
       }
     }
 
-    await Permission.updateOne(
-      {
-        _id: id,
-        deleted: false,
-      },
-      req.body
-    );
+    if (reqAuth.account) {
+      req.body.updateBy = reqAuth.account.id;
+    }
+
+    await permissionService.update(req.params.id as string, req.body);
 
     res.json({
       code: "success",
       message: "Cập nhật quyền thành công!"
     });
   } catch (error) {
+    console.error("Permission edit error:", error);
     res.json({
       code: "error",
       message: "Id không tồn tại hoặc Lỗi Server!",
@@ -235,7 +205,6 @@ export const deletePermission = async (req: Request, res: Response) => {
       return;
     }
 
-    const id = req.params.id;
     const updateData: any = {
       deleted: true,
       deletedAt: new Date()
@@ -245,13 +214,14 @@ export const deletePermission = async (req: Request, res: Response) => {
       updateData.deletedBy = reqAuth.account.id;
     }
 
-    await Permission.updateOne({ _id: id }, updateData);
+    await permissionService.delete(req.params.id as string, updateData);
 
     res.json({
       code: "success",
       message: "Đã xoá quyền thành công!"
     });
   } catch (error) {
+    console.error("Permission delete error:", error);
     res.json({
       code: "error",
       message: "Id không tồn tại hoặc lỗi Server!",

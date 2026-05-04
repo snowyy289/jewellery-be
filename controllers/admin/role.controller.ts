@@ -1,24 +1,27 @@
 import { Request, Response } from "express";
-import Role from "../../models/role.model";
-import Permission from "../../models/permission.model";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
+import { roleService } from "../../services/admin/role.service";
+import { permissionService } from "../../services/admin/permission.service";
 
 // [GET] /admin/roles/
 export const roleList = async (req: Request, res: Response) => {
   try {
-    let find: any = {
-      deleted: false
-    };
+    const reqAuth = req as any;
+    const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("rolelist-view");
+    if (reqAuth.permissions && !hasPermission) {
+      res.json({ code: "error", message: "Không có quyền xem danh sách nhóm quyền!" });
+      return;
+    }
 
     // Search
     const searchObject = searchHelper(req.query);
     if (searchObject.regex) {
-      find.name = searchObject.regex;
+      req.query.keyword = searchObject.regex as any;
     }
 
     // Pagination
-    const countRoles = await Role.countDocuments(find);
+    const countRoles = await roleService.count(req.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -30,9 +33,7 @@ export const roleList = async (req: Request, res: Response) => {
       countRoles
     );
 
-    const roles = await Role.find(find)
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip);
+    const roles = await roleService.findAll(req.query, objectPagination);
 
     res.json({
       code: "success",
@@ -40,20 +41,21 @@ export const roleList = async (req: Request, res: Response) => {
       pagination: objectPagination
     });
   } catch (error) {
+    console.error("Role list error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
 
 // [GET] /admin/roles/permissions
-// API lấy danh sách permissions từ database trả về cho Frontend
 export const rolePermissions = async (req: Request, res: Response) => {
   try {
-    const permissions = await Permission.find({ deleted: false });
+    const permissions = await permissionService.findAll();
     res.json({
       code: "success",
       permissionList: permissions
     });
   } catch (error) {
+    console.error("Role permissions error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -78,14 +80,14 @@ export const roleCreatePost = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    const newRecord = new Role(req.body);
-    await newRecord.save();
+    await roleService.create(req.body);
     
     res.json({
       code: "success",
       message: "Tạo nhóm quyền thành công"
     });
   } catch (error) {
+    console.error("Role create error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -104,25 +106,20 @@ export const roleEditPatch = async (req: Request, res: Response) => {
       return;
     }
 
-    const id = req.params.id;
+    const id = req.params.id as string;
 
     if (reqAuth.account) {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    await Role.updateOne(
-      {
-        _id: id,
-        deleted: false,
-      },
-      req.body
-    );
+    await roleService.update(id, req.body);
 
     res.json({
       code: "success",
       message: "Cập nhật nhóm quyền thành công!"
     });
   } catch (error) {
+    console.error("Role edit error:", error);
     res.json({
       code: "error",
       message: "Id không tồn tại hoặc Lỗi Server!",
@@ -143,7 +140,7 @@ export const roleDelete = async (req: Request, res: Response) => {
       return;
     }
 
-    const id = req.params.id;
+    const id = req.params.id as string;
     const updateData: any = {
       deleted: true,
       deletedAt: new Date()
@@ -153,13 +150,14 @@ export const roleDelete = async (req: Request, res: Response) => {
       updateData.deletedBy = reqAuth.account.id;
     }
 
-    await Role.updateOne({ _id: id }, updateData);
+    await roleService.delete(id, updateData);
 
     res.json({
       code: "success",
       message: "Đã xoá nhóm quyền thành công!"
     });
   } catch (error) {
+    console.error("Role delete error:", error);
     res.json({
       code: "error",
       message: "Id không tồn tại hoặc lỗi Server!",

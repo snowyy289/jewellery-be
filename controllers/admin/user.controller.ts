@@ -1,10 +1,9 @@
 import { Request, Response } from "express";
-import User from "../../models/user.model";
-import Role from "../../models/role.model";
 import bcrypt from "bcryptjs";
 import { filterStatusHelper } from "../../helpers/filterStatus.helper";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
+import { userService } from "../../services/admin/user.service";
 
 // [GET] /admin/users
 export const index = async (req: Request, res: Response) => {
@@ -16,27 +15,14 @@ export const index = async (req: Request, res: Response) => {
       return;
     }
 
-    let find: any = {
-      deleted: false
-    };
-
-    // Filter Status
-    const filterStatus = filterStatusHelper(req.query);
-    if (req.query.status) {
-      find.status = req.query.status;
-    }
-
     // Search
     const searchObject = searchHelper(req.query);
     if (searchObject.regex) {
-      find.$or = [
-        { fullName: searchObject.regex },
-        { email: searchObject.regex }
-      ];
+      req.query.keyword = searchObject.regex as any;
     }
 
     // Pagination
-    const countUsers = await User.countDocuments(find);
+    const countUsers = await userService.count(req.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -48,11 +34,10 @@ export const index = async (req: Request, res: Response) => {
       countUsers
     );
 
-    const users = await User.find(find)
-      .populate("role_id", "name")
-      .sort({ createdAt: -1 })
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip);
+    const users = await userService.findAll(req.query, objectPagination);
+
+    // Filter Status (for UI)
+    const filterStatus = filterStatusHelper(req.query);
 
     res.json({ 
       code: "success", 
@@ -61,6 +46,7 @@ export const index = async (req: Request, res: Response) => {
       filterStatus: filterStatus
     });
   } catch (error) {
+    console.error("User index error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -75,8 +61,7 @@ export const detail = async (req: Request, res: Response) => {
       return;
     }
 
-    const user = await User.findOne({ _id: req.params.id, deleted: false })
-      .populate("role_id", "name");
+    const user = await userService.findById(req.params.id as string);
 
     if (!user) {
       res.json({ code: "error", message: "Người dùng không tồn tại!" });
@@ -85,6 +70,7 @@ export const detail = async (req: Request, res: Response) => {
 
     res.json({ code: "success", user });
   } catch (error) {
+    console.error("User detail error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -99,8 +85,8 @@ export const createPost = async (req: Request, res: Response) => {
       return;
     }
 
-    // Kiểm tra email đã tồn tại chưa
-    const existUser = await User.findOne({ email: req.body.email, deleted: false });
+    // Check email
+    const existUser = await userService.findByEmail(req.body.email);
     if (existUser) {
       res.json({ code: "error", message: "Email đã được sử dụng!" });
       return;
@@ -121,11 +107,11 @@ export const createPost = async (req: Request, res: Response) => {
       req.body.status = "active";
     }
 
-    const user = new User(req.body);
-    await user.save();
+    await userService.create(req.body);
 
     res.json({ code: "success", message: "Tạo người dùng thành công!" });
   } catch (error) {
+    console.error("User create error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -140,7 +126,7 @@ export const editPatch = async (req: Request, res: Response) => {
       return;
     }
 
-    // Nếu có thay đổi password thì hash lại
+    // Hash password if changed
     if (req.body.password && req.body.password.trim() !== "") {
       const salt = await bcrypt.genSalt(10);
       req.body.password = await bcrypt.hash(req.body.password, salt);
@@ -152,10 +138,11 @@ export const editPatch = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    await User.updateOne({ _id: req.params.id, deleted: false }, req.body);
+    await userService.update(req.params.id as string, req.body);
 
     res.json({ code: "success", message: "Cập nhật người dùng thành công!" });
   } catch (error) {
+    console.error("User edit error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -179,10 +166,11 @@ export const userDelete = async (req: Request, res: Response) => {
       updateData.deletedBy = reqAuth.account.id;
     }
 
-    await User.updateOne({ _id: req.params.id }, updateData);
+    await userService.delete(req.params.id as string, updateData);
 
     res.json({ code: "success", message: "Xóa người dùng thành công!" });
   } catch (error) {
+    console.error("User delete error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };

@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
-import Article from "../../models/article.model";
 import { convertToSlug } from "../../helpers/slug.helper";
 import { filterStatusHelper } from "../../helpers/filterStatus.helper";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
+import { articleService } from "../../services/admin/article.service";
 
 // [GET] /admin/articles
 export const index = async (req: Request, res: Response) => {
@@ -16,39 +16,14 @@ export const index = async (req: Request, res: Response) => {
       return;
     }
 
-    let find: any = {
-      deleted: false
-    };
-
-    // Filter by status
-    const filterStatus = filterStatusHelper(req.query);
-    if (req.query.status) {
-      find.status = req.query.status;
-    }
-
-    // Filter by category
-    if (req.query.category) {
-      find.category_id = req.query.category;
-    }
-
-    // Filter by featured
-    if (req.query.featured !== undefined) {
-      find.featured = req.query.featured === 'true';
-    }
-
-    // Filter by author
-    if (req.query.author) {
-      find.author_id = req.query.author;
-    }
-
     // Search by title
     const searchObject = searchHelper(req.query);
     if (searchObject.regex) {
-      find.title = searchObject.regex;
+      req.query.title = searchObject.regex as any;
     }
 
     // Pagination
-    const countArticles = await Article.countDocuments(find);
+    const countArticles = await articleService.count(req.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -60,22 +35,10 @@ export const index = async (req: Request, res: Response) => {
       countArticles
     );
 
-    // Sort
-    let sort: any = { published_at: -1, createdAt: -1 };
-    if (req.query.sortKey) {
-      const sortKey = req.query.sortKey as string;
-      const sortValue = req.query.sortValue === 'asc' ? 1 : -1;
-      sort = { [sortKey]: sortValue };
-    }
+    const articles = await articleService.findAll(req.query, objectPagination);
 
-    const articles = await Article.find(find)
-      .populate("category_id", "title slug")
-      .populate("author_id", "fullName email")
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName")
-      .sort(sort)
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip);
+    // Filter Status (for UI)
+    const filterStatus = filterStatusHelper(req.query);
 
     res.json({ 
       code: "success", 
@@ -100,11 +63,7 @@ export const detail = async (req: Request, res: Response) => {
       return;
     }
 
-    const article = await Article.findOne({ _id: req.params.id, deleted: false })
-      .populate("category_id", "title slug")
-      .populate("author_id", "fullName email")
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName");
+    const article = await articleService.findById(req.params.id as string);
 
     if (!article) {
       res.json({ code: "error", message: "Bài viết không tồn tại!" });
@@ -122,8 +81,6 @@ export const detail = async (req: Request, res: Response) => {
 export const createPost = async (req: Request, res: Response) => {
   try {
     const reqAuth = req as any;
-    
-    // Check permission (allow if has wildcard "*" or specific permission)
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("article-create");
     
     if (reqAuth.permissions && !hasPermission) {
@@ -131,45 +88,36 @@ export const createPost = async (req: Request, res: Response) => {
       return;
     }
 
-    console.log("Creating article with data:", {
-      title: req.body.title,
-      thumbnail: req.body.thumbnail,
-      images: req.body.images,
-      hasFiles: !!req.files
-    });
-
     // Auto-assign position if not provided
     if (!req.body.position) {
-      const count = await Article.countDocuments({ deleted: false });
+      const count = await articleService.count({});
       req.body.position = count + 1;
     }
 
-    // Clean up empty string values for ObjectId fields
+    // Clean up empty string values
     if (req.body.category_id === "" || req.body.category_id === "undefined") {
       delete req.body.category_id;
     }
 
-    // Generate slug from title
+    // Generate slug
     if (req.body.title) {
       req.body.slug = convertToSlug(req.body.title);
     }
 
-    // Set author
+    // Set author and audit fields
     if (reqAuth.account) {
       req.body.author_id = reqAuth.account.id;
       req.body.createBy = reqAuth.account.id;
       req.body.updateBy = reqAuth.account.id;
     }
 
-    // Set published_at if status is published
+    // Set published_at
     if (req.body.status === 'published' && !req.body.published_at) {
       req.body.published_at = new Date();
     }
 
-    const article = new Article(req.body);
-    await article.save();
+    const article = await articleService.create(req.body);
 
-    console.log("Article created successfully:", article._id);
     res.json({ code: "success", message: "Tạo bài viết thành công!", article });
   } catch (error: any) {
     console.error("Article create error:", error);
@@ -192,34 +140,29 @@ export const editPatch = async (req: Request, res: Response) => {
       return;
     }
 
-    // Get current article
-    const currentArticle = await Article.findOne({ _id: req.params.id, deleted: false });
+    const currentArticle = await articleService.findById(req.params.id as string);
     if (!currentArticle) {
       res.json({ code: "error", message: "Bài viết không tồn tại!" });
       return;
     }
 
-    // Clean up empty string values for ObjectId fields
     if (req.body.category_id === "" || req.body.category_id === "undefined") {
       delete req.body.category_id;
     }
 
-    // Regenerate slug if title changed
     if (req.body.title) {
       req.body.slug = convertToSlug(req.body.title);
     }
 
-    // Set published_at when changing from draft to published
     if (req.body.status === 'published' && currentArticle.status !== 'published' && !req.body.published_at) {
       req.body.published_at = new Date();
     }
 
-    // Set updateBy field
     if (reqAuth.account) {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    await Article.updateOne({ _id: req.params.id, deleted: false }, req.body);
+    await articleService.update(req.params.id as string, req.body);
 
     res.json({ code: "success", message: "Cập nhật bài viết thành công!" });
   } catch (error: any) {
@@ -252,7 +195,7 @@ export const articleDelete = async (req: Request, res: Response) => {
       updateData.deletedBy = reqAuth.account.id;
     }
 
-    await Article.updateOne({ _id: req.params.id }, updateData);
+    await articleService.delete(req.params.id as string, updateData);
 
     res.json({ code: "success", message: "Xóa bài viết thành công!" });
   } catch (error) {
@@ -273,21 +216,19 @@ export const changeStatus = async (req: Request, res: Response) => {
     }
 
     const { status } = req.body;
-
     const updateData: any = {
       status,
       updateBy: reqAuth.account?.id
     };
 
-    // Set published_at when publishing
     if (status === 'published') {
-      const article = await Article.findOne({ _id: req.params.id, deleted: false });
+      const article = await articleService.findById(req.params.id as string);
       if (article && !article.published_at) {
         updateData.published_at = new Date();
       }
     }
 
-    await Article.updateOne({ _id: req.params.id, deleted: false }, updateData);
+    await articleService.update(req.params.id as string, updateData);
 
     res.json({ code: "success", message: "Cập nhật trạng thái thành công!" });
   } catch (error) {
@@ -299,11 +240,7 @@ export const changeStatus = async (req: Request, res: Response) => {
 // [POST] /admin/articles/increment-view/:id
 export const incrementView = async (req: Request, res: Response) => {
   try {
-    await Article.updateOne(
-      { _id: req.params.id, deleted: false },
-      { $inc: { view_count: 1 } }
-    );
-
+    await articleService.incrementView(req.params.id as string);
     res.json({ code: "success" });
   } catch (error) {
     console.error("Article increment view error:", error);

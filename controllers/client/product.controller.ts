@@ -1,25 +1,20 @@
 import { Request, Response } from "express";
-import Product from "../../models/product.model";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
-import { ProductService } from "../../services/product.service";
+import { ProductService } from "../../services/client/product.service";
 
 // [GET] /client/products
 export const index = async (req: Request, res: Response) => {
   try {
-    // Build filter query (only active products)
-    let find = ProductService.buildFilterQuery(req.query);
-    find.status = 'active';
-    find.deleted = false;
-
+    const reqAny = req as any;
     // Search
-    const searchObject = searchHelper(req.query);
+    const searchObject = searchHelper(reqAny.query);
     if (searchObject.regex) {
-      find.title = searchObject.regex;
+      reqAny.query.title = searchObject.regex;
     }
 
     // Pagination
-    const countProducts = await Product.countDocuments(find);
+    const countProducts = await ProductService.count(reqAny.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -27,33 +22,19 @@ export const index = async (req: Request, res: Response) => {
         skip: 0,
         totalPage: 0
       },
-      req.query,
+      reqAny.query,
       countProducts
     );
 
-    // Build sort query
-    const sortQuery = ProductService.buildSortQuery(
-      req.query.sortKey as string,
-      req.query.sortValue as string
-    );
-
-    const products = await Product.find(find)
-      .populate("category_id", "title slug")
-      .sort(sortQuery)
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip);
-
-    // Format products with calculated fields
-    const formattedProducts = products.map(product => 
-      ProductService.formatProductResponse(product)
-    );
+    const products = await ProductService.findAll(reqAny.query, objectPagination);
 
     res.json({ 
       code: "success", 
-      products: formattedProducts,
+      products,
       pagination: objectPagination
     });
   } catch (error) {
+    console.error("Client product index error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -61,25 +42,17 @@ export const index = async (req: Request, res: Response) => {
 // [GET] /client/products/:id
 export const detail = async (req: Request, res: Response) => {
   try {
-    const product = await Product.findOne({ 
-      _id: req.params.id, 
-      deleted: false 
-    }).populate("category_id", "title slug");
+    const id = req.params.id as string;
+    const product = await ProductService.findById(id);
 
     if (!product) {
       res.json({ code: "error", message: "Sản phẩm không tồn tại!" });
       return;
     }
 
-    if (product.status !== 'active') {
-      res.json({ code: "error", message: "Sản phẩm không khả dụng!" });
-      return;
-    }
-
-    const formattedProduct = ProductService.formatProductResponse(product);
-
-    res.json({ code: "success", product: formattedProduct });
+    res.json({ code: "success", product });
   } catch (error) {
+    console.error("Client product detail error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -87,25 +60,17 @@ export const detail = async (req: Request, res: Response) => {
 // [GET] /client/products/slug/:slug
 export const detailBySlug = async (req: Request, res: Response) => {
   try {
-    const product = await Product.findOne({ 
-      slug: req.params.slug, 
-      deleted: false 
-    }).populate("category_id", "title slug");
+    const slug = req.params.slug as string;
+    const product = await ProductService.findBySlug(slug);
 
     if (!product) {
       res.json({ code: "error", message: "Sản phẩm không tồn tại!" });
       return;
     }
 
-    if (product.status !== 'active') {
-      res.json({ code: "error", message: "Sản phẩm không khả dụng!" });
-      return;
-    }
-
-    const formattedProduct = ProductService.formatProductResponse(product);
-
-    res.json({ code: "success", product: formattedProduct });
+    res.json({ code: "success", product });
   } catch (error) {
+    console.error("Client product slug detail error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -113,25 +78,14 @@ export const detailBySlug = async (req: Request, res: Response) => {
 // [GET] /client/products/featured
 export const featured = async (req: Request, res: Response) => {
   try {
-    const products = await Product.find({ 
-      featured: true,
-      status: 'active',
-      deleted: false 
-    })
-      .populate("category_id", "title slug")
-      .sort({ position: 'asc' })
-      .limit(8);
-
-    // Format products with calculated fields
-    const formattedProducts = products.map(product => 
-      ProductService.formatProductResponse(product)
-    );
+    const products = await ProductService.findFeatured(8);
 
     res.json({ 
       code: "success", 
-      products: formattedProducts
+      products
     });
   } catch (error) {
+    console.error("Client product featured error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };

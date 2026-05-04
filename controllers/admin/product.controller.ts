@@ -1,10 +1,9 @@
 import { Request, Response } from "express";
-import Product from "../../models/product.model";
 import { convertToSlug } from "../../helpers/slug.helper";
 import { filterStatusHelper } from "../../helpers/filterStatus.helper";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
-import { ProductService } from "../../services/product.service";
+import { ProductService } from "../../services/admin/product.service";
 
 // [GET] /admin/products
 export const index = async (req: Request, res: Response) => {
@@ -16,20 +15,14 @@ export const index = async (req: Request, res: Response) => {
       return;
     }
 
-    // Build filter query
-    let find = ProductService.buildFilterQuery(req.query);
-
-    // Search
+    // Build search regex if needed
     const searchObject = searchHelper(req.query);
     if (searchObject.regex) {
-      find.title = searchObject.regex;
+      req.query.title = searchObject.regex as any;
     }
 
-    // Filter Status
-    const filterStatus = filterStatusHelper(req.query);
-
     // Pagination
-    const countProducts = await Product.countDocuments(find);
+    const countProducts = await ProductService.count(req.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -41,33 +34,19 @@ export const index = async (req: Request, res: Response) => {
       countProducts
     );
 
-    // Build sort query
-    const sortQuery = ProductService.buildSortQuery(
-      req.query.sortKey as string,
-      req.query.sortValue as string
-    );
+    const products = await ProductService.findAll(req.query, objectPagination);
 
-    const products = await Product.find(find)
-      .populate("category_id", "title")
-      .populate("brand_id", "title")
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName")
-      .sort(sortQuery)
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip);
-
-    // Format products with calculated fields
-    const formattedProducts = products.map(product => 
-      ProductService.formatProductResponse(product)
-    );
+    // Filter Status (for UI)
+    const filterStatus = filterStatusHelper(req.query);
 
     res.json({ 
       code: "success", 
-      products: formattedProducts,
+      products,
       pagination: objectPagination,
       filterStatus: filterStatus
     });
   } catch (error) {
+    console.error("Product index error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -83,12 +62,11 @@ export const createPost = async (req: Request, res: Response) => {
     }
 
     // Force stock to 0 when creating new product
-    // Stock should only be updated via stock import/export
     req.body.stock = 0;
 
     // Auto-assign position if not provided
     if (!req.body.position) {
-      const count = await Product.countDocuments({ deleted: false });
+      const count = await ProductService.count({});
       req.body.position = count + 1;
     }
 
@@ -103,8 +81,7 @@ export const createPost = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    const product = new Product(req.body);
-    await product.save();
+    await ProductService.create(req.body);
 
     res.json({ code: "success", message: "Tạo sản phẩm thành công!" });
   } catch (error: any) {
@@ -133,20 +110,14 @@ export const detail = async (req: Request, res: Response) => {
       return;
     }
 
-    const product = await Product.findOne({ _id: req.params.id, deleted: false })
-      .populate("category_id", "title slug")
-      .populate("brand_id", "title")
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName");
+    const product = await ProductService.findById(req.params.id as string);
 
     if (!product) {
       res.json({ code: "error", message: "Sản phẩm không tồn tại!" });
       return;
     }
 
-    const formattedProduct = ProductService.formatProductResponse(product);
-
-    res.json({ code: "success", product: formattedProduct });
+    res.json({ code: "success", product });
   } catch (error) {
     res.json({ code: "error", message: "Lỗi Server!" });
   }
@@ -163,7 +134,6 @@ export const editPatch = async (req: Request, res: Response) => {
     }
 
     // Prevent direct stock modification
-    // Stock should only be updated via stock import/export
     if (req.body.stock !== undefined) {
       delete req.body.stock;
     }
@@ -178,7 +148,7 @@ export const editPatch = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    await Product.updateOne({ _id: req.params.id, deleted: false }, req.body);
+    await ProductService.update(req.params.id as string, req.body);
 
     res.json({ code: "success", message: "Cập nhật sản phẩm thành công!" });
   } catch (error: any) {
@@ -215,7 +185,7 @@ export const productDelete = async (req: Request, res: Response) => {
       updateData.deletedBy = reqAuth.account.id;
     }
 
-    await Product.updateOne({ _id: req.params.id }, updateData);
+    await ProductService.delete(req.params.id as string, updateData);
 
     res.json({ code: "success", message: "Xóa sản phẩm thành công!" });
   } catch (error) {

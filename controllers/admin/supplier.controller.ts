@@ -1,8 +1,8 @@
 import { Request, Response } from "express";
-import Supplier from "../../models/supplier.model";
 import { filterStatusHelper } from "../../helpers/filterStatus.helper";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
+import { supplierService } from "../../services/admin/supplier.service";
 
 // [GET] /admin/suppliers
 export const index = async (req: Request, res: Response) => {
@@ -14,29 +14,14 @@ export const index = async (req: Request, res: Response) => {
       return;
     }
 
-    let find: any = {
-      deleted: false
-    };
-
-    // Filter Status
-    const filterStatus = filterStatusHelper(req.query);
-    if (req.query.status) {
-      find.status = req.query.status;
-    }
-
     // Search
     const searchObject = searchHelper(req.query);
     if (searchObject.regex) {
-      find.$or = [
-        { name: searchObject.regex },
-        { code: searchObject.regex },
-        { contact_person: searchObject.regex },
-        { phone: searchObject.regex }
-      ];
+      req.query.keyword = searchObject.regex as any;
     }
 
     // Pagination
-    const countSuppliers = await Supplier.countDocuments(find);
+    const countSuppliers = await supplierService.count(req.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -48,12 +33,10 @@ export const index = async (req: Request, res: Response) => {
       countSuppliers
     );
 
-    const suppliers = await Supplier.find(find)
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName")
-      .sort({ createdAt: -1 })
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip);
+    const suppliers = await supplierService.findAll(req.query, objectPagination);
+
+    // Filter Status (for UI)
+    const filterStatus = filterStatusHelper(req.query);
 
     res.json({ 
       code: "success", 
@@ -77,9 +60,7 @@ export const detail = async (req: Request, res: Response) => {
       return;
     }
 
-    const supplier = await Supplier.findOne({ _id: req.params.id, deleted: false })
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName");
+    const supplier = await supplierService.findById(req.params.id as string);
 
     if (!supplier) {
       res.json({ code: "error", message: "Nhà cung cấp không tồn tại!" });
@@ -103,13 +84,13 @@ export const createPost = async (req: Request, res: Response) => {
       return;
     }
 
-    console.log("Supplier create body:", req.body);
-
     // Check if code already exists
-    const existSupplier = await Supplier.findOne({ code: req.body.code, deleted: false });
-    if (existSupplier) {
-      res.json({ code: "error", message: "Mã nhà cung cấp đã tồn tại!" });
-      return;
+    if (req.body.code) {
+      const exists = await supplierService.findByCode(req.body.code);
+      if (exists) {
+        res.json({ code: "error", message: "Mã nhà cung cấp đã tồn tại!" });
+        return;
+      }
     }
 
     // Set audit fields
@@ -118,17 +99,12 @@ export const createPost = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    const supplier = new Supplier(req.body);
-    await supplier.save();
+    await supplierService.create(req.body);
 
     res.json({ code: "success", message: "Tạo nhà cung cấp thành công!" });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Supplier create error:", error);
-    if (error && error.code === 11000) {
-      res.json({ code: "error", message: "Mã nhà cung cấp đã tồn tại!" });
-    } else {
-      res.json({ code: "error", message: "Lỗi Server!" });
-    }
+    res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
 
@@ -144,12 +120,8 @@ export const editPatch = async (req: Request, res: Response) => {
 
     // Check if code already exists (exclude current supplier)
     if (req.body.code) {
-      const existSupplier = await Supplier.findOne({ 
-        code: req.body.code, 
-        deleted: false,
-        _id: { $ne: req.params.id }
-      });
-      if (existSupplier) {
+      const exists = await supplierService.findByCode(req.body.code, req.params.id as string);
+      if (exists) {
         res.json({ code: "error", message: "Mã nhà cung cấp đã tồn tại!" });
         return;
       }
@@ -160,16 +132,12 @@ export const editPatch = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    await Supplier.updateOne({ _id: req.params.id, deleted: false }, req.body);
+    await supplierService.update(req.params.id as string, req.body);
 
     res.json({ code: "success", message: "Cập nhật nhà cung cấp thành công!" });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Supplier edit error:", error);
-    if (error.code === 11000) {
-      res.json({ code: "error", message: "Mã nhà cung cấp đã tồn tại!" });
-    } else {
-      res.json({ code: "error", message: "Lỗi Server!" });
-    }
+    res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
 
@@ -192,7 +160,7 @@ export const supplierDelete = async (req: Request, res: Response) => {
       updateData.deletedBy = reqAuth.account.id;
     }
 
-    await Supplier.updateOne({ _id: req.params.id }, updateData);
+    await supplierService.delete(req.params.id as string, updateData);
 
     res.json({ code: "success", message: "Xóa nhà cung cấp thành công!" });
   } catch (error) {

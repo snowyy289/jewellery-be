@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import Banner from "../../models/banner.model";
+import { bannerService } from "../../services/admin/banner.service";
 import { filterStatusHelper } from "../../helpers/filterStatus.helper";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
@@ -8,8 +8,6 @@ import { paginationHelper } from "../../helpers/pagination.helper";
 export const index = async (req: Request, res: Response) => {
   try {
     const reqAuth = req as any;
-    
-    // Check permission (skip if has wildcard "*")
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("banner-view");
     
     if (reqAuth.permissions && !hasPermission) {
@@ -17,29 +15,14 @@ export const index = async (req: Request, res: Response) => {
       return;
     }
 
-    let find: any = {
-      deleted: false
-    };
-
-    // Filter by status
-    const filterStatus = filterStatusHelper(req.query);
-    if (req.query.status) {
-      find.status = req.query.status;
-    }
-
-    // Filter by position
-    if (req.query.position) {
-      find.position = req.query.position;
-    }
-
     // Search by title
     const searchObject = searchHelper(req.query);
     if (searchObject.regex) {
-      find.title = searchObject.regex;
+      req.query.title = searchObject.regex as any;
     }
 
     // Pagination
-    const countBanners = await Banner.countDocuments(find);
+    const countBanners = await bannerService.count(req.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -51,17 +34,10 @@ export const index = async (req: Request, res: Response) => {
       countBanners
     );
 
-    console.log("Banner list - find query:", find);
-    console.log("Banner list - total count:", countBanners);
+    const banners = await bannerService.findAll(req.query, objectPagination);
 
-    const banners = await Banner.find(find)
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName")
-      .sort({ position: 1, order: 1 })
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip);
-
-    console.log("Banner list - returned:", banners.length);
+    // Filter Status (for UI)
+    const filterStatus = filterStatusHelper(req.query);
 
     res.json({ 
       code: "success", 
@@ -86,9 +62,7 @@ export const detail = async (req: Request, res: Response) => {
       return;
     }
 
-    const banner = await Banner.findOne({ _id: req.params.id, deleted: false })
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName");
+    const banner = await bannerService.findById(req.params.id as string);
 
     if (!banner) {
       res.json({ code: "error", message: "Banner không tồn tại!" });
@@ -106,8 +80,6 @@ export const detail = async (req: Request, res: Response) => {
 export const createPost = async (req: Request, res: Response) => {
   try {
     const reqAuth = req as any;
-    
-    // Check permission (skip if has wildcard "*")
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("banner-create");
     
     if (reqAuth.permissions && !hasPermission) {
@@ -115,14 +87,9 @@ export const createPost = async (req: Request, res: Response) => {
       return;
     }
 
-    console.log("Banner create - body:", req.body);
-
     // Auto-assign order if not provided
     if (!req.body.order) {
-      const count = await Banner.countDocuments({ 
-        deleted: false,
-        position: req.body.position || 'home-slider'
-      });
+      const count = await bannerService.count({ position: req.body.position || 'home-slider' });
       req.body.order = count + 1;
     }
 
@@ -132,17 +99,11 @@ export const createPost = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    console.log("Creating banner with data:", req.body);
-
-    const banner = new Banner(req.body);
-    await banner.save();
-
-    console.log("Banner created successfully:", banner._id);
+    await bannerService.create(req.body);
 
     res.json({ code: "success", message: "Tạo banner thành công!" });
   } catch (error: any) {
     console.error("Banner create error:", error);
-    console.error("Error stack:", error.stack);
     res.json({ code: "error", message: error.message || "Lỗi Server!" });
   }
 };
@@ -163,7 +124,7 @@ export const editPatch = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    await Banner.updateOne({ _id: req.params.id, deleted: false }, req.body);
+    await bannerService.update(req.params.id as string, req.body);
 
     res.json({ code: "success", message: "Cập nhật banner thành công!" });
   } catch (error: any) {
@@ -192,7 +153,7 @@ export const bannerDelete = async (req: Request, res: Response) => {
       updateData.deletedBy = reqAuth.account.id;
     }
 
-    await Banner.updateOne({ _id: req.params.id }, updateData);
+    await bannerService.delete(req.params.id as string, updateData);
 
     res.json({ code: "success", message: "Xóa banner thành công!" });
   } catch (error) {
@@ -219,7 +180,7 @@ export const changeStatus = async (req: Request, res: Response) => {
       updateBy: reqAuth.account?.id
     };
 
-    await Banner.updateOne({ _id: req.params.id, deleted: false }, updateData);
+    await bannerService.update(req.params.id as string, updateData);
 
     res.json({ code: "success", message: "Cập nhật trạng thái thành công!" });
   } catch (error) {
@@ -231,11 +192,7 @@ export const changeStatus = async (req: Request, res: Response) => {
 // [POST] /admin/banners/increment-view/:id
 export const incrementView = async (req: Request, res: Response) => {
   try {
-    await Banner.updateOne(
-      { _id: req.params.id, deleted: false },
-      { $inc: { view_count: 1 } }
-    );
-
+    await bannerService.incrementStats(req.params.id as string, 'view_count');
     res.json({ code: "success" });
   } catch (error) {
     console.error("Banner increment view error:", error);
@@ -246,11 +203,7 @@ export const incrementView = async (req: Request, res: Response) => {
 // [POST] /admin/banners/increment-click/:id
 export const incrementClick = async (req: Request, res: Response) => {
   try {
-    await Banner.updateOne(
-      { _id: req.params.id, deleted: false },
-      { $inc: { click_count: 1 } }
-    );
-
+    await bannerService.incrementStats(req.params.id as string, 'click_count');
     res.json({ code: "success" });
   } catch (error) {
     console.error("Banner increment click error:", error);

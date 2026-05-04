@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
-import Category from "../../models/category.model";
 import { convertToSlug } from "../../helpers/slug.helper";
 import { filterStatusHelper } from "../../helpers/filterStatus.helper";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
+import { categoryService } from "../../services/admin/category.service";
 
 // [GET] /admin/categories
 export const index = async (req: Request, res: Response) => {
@@ -15,24 +15,14 @@ export const index = async (req: Request, res: Response) => {
       return;
     }
 
-    let find: any = {
-      deleted: false
-    };
-
-    // Filter Status
-    const filterStatus = filterStatusHelper(req.query);
-    if (req.query.status) {
-      find.status = req.query.status;
-    }
-
     // Search
     const searchObject = searchHelper(req.query);
     if (searchObject.regex) {
-      find.title = searchObject.regex;
+      req.query.title = searchObject.regex as any;
     }
 
     // Pagination
-    const countCategories = await Category.countDocuments(find);
+    const countCategories = await categoryService.count(req.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -44,13 +34,10 @@ export const index = async (req: Request, res: Response) => {
       countCategories
     );
 
-    const categories = await Category.find(find)
-      .populate("parent_id", "title")
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName")
-      .sort({ position: "asc" })
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip);
+    const categories = await categoryService.findAll(req.query, objectPagination);
+
+    // Filter Status (for UI)
+    const filterStatus = filterStatusHelper(req.query);
 
     res.json({ 
       code: "success", 
@@ -60,6 +47,30 @@ export const index = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Category index error:", error);
+    res.json({ code: "error", message: "Lỗi Server!" });
+  }
+};
+
+// [GET] /admin/categories/detail/:id
+export const detail = async (req: Request, res: Response) => {
+  try {
+    const reqAuth = req as any;
+    const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("category-view");
+    if (reqAuth.permissions && !hasPermission) {
+      res.json({ code: "error", message: "Không có quyền xem danh mục!" });
+      return;
+    }
+
+    const category = await categoryService.findById(req.params.id as string);
+
+    if (!category) {
+      res.json({ code: "error", message: "Danh mục không tồn tại!" });
+      return;
+    }
+
+    res.json({ code: "success", category });
+  } catch (error) {
+    console.error("Category detail error:", error);
     res.json({ code: "error", message: "Lỗi Server!" });
   }
 };
@@ -75,7 +86,7 @@ export const createPost = async (req: Request, res: Response) => {
     }
 
     if (!req.body.position) {
-      const count = await Category.countDocuments({ deleted: false });
+      const count = await categoryService.count({});
       req.body.position = count + 1;
     }
 
@@ -88,12 +99,7 @@ export const createPost = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    if (req.body.parent_id === "") {
-      req.body.parent_id = null;
-    }
-
-    const category = new Category(req.body);
-    await category.save();
+    await categoryService.create(req.body);
 
     res.json({ code: "success", message: "Tạo danh mục thành công!" });
   } catch (error) {
@@ -112,20 +118,15 @@ export const editPatch = async (req: Request, res: Response) => {
       return;
     }
 
-    if (req.body.parent_id === req.params.id) {
-      res.json({ code: "error", message: "Danh mục cha không thể là chính nó!" });
-      return;
-    }
-
     if (req.body.title) {
       req.body.slug = convertToSlug(req.body.title);
     }
 
-    if (req.body.parent_id === "") {
-      req.body.parent_id = null;
+    if (reqAuth.account) {
+      req.body.updateBy = reqAuth.account.id;
     }
 
-    await Category.updateOne({ _id: req.params.id, deleted: false }, req.body);
+    await categoryService.update(req.params.id as string, req.body);
 
     res.json({ code: "success", message: "Cập nhật danh mục thành công!" });
   } catch (error) {
@@ -153,7 +154,7 @@ export const categoryDelete = async (req: Request, res: Response) => {
       updateData.deletedBy = reqAuth.account.id;
     }
 
-    await Category.updateOne({ _id: req.params.id }, updateData);
+    await categoryService.delete(req.params.id as string, updateData);
 
     res.json({ code: "success", message: "Xóa danh mục thành công!" });
   } catch (error) {

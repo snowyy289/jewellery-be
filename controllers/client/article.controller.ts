@@ -1,37 +1,12 @@
 import { Request, Response } from "express";
-import Article from "../../models/article.model";
 import { paginationHelper } from "../../helpers/pagination.helper";
+import { articleService } from "../../services/client/article.service";
 
 // [GET] /client/articles
 export const index = async (req: Request, res: Response) => {
   try {
-    let find: any = {
-      deleted: false,
-      status: 'published'
-    };
-
-    // Filter by category
-    if (req.query.category) {
-      find.category_id = req.query.category;
-    }
-
-    // Filter by featured
-    if (req.query.featured !== undefined) {
-      find.featured = req.query.featured === 'true';
-    }
-
-    // Filter by tags
-    if (req.query.tag) {
-      find.tags = req.query.tag;
-    }
-
-    // Search by keyword
-    if (req.query.keyword) {
-      find.$text = { $search: req.query.keyword as string };
-    }
-
     // Pagination
-    const countArticles = await Article.countDocuments(find);
+    const countArticles = await articleService.count(req.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -43,22 +18,7 @@ export const index = async (req: Request, res: Response) => {
       countArticles
     );
 
-    // Sort
-    let sort: any = { published_at: -1 };
-    if (req.query.sort === 'popular') {
-      sort = { view_count: -1 };
-    } else if (req.query.sort === 'oldest') {
-      sort = { published_at: 1 };
-    }
-
-    const articles = await Article.find(find)
-      .select('-content -createBy -updateBy -deletedBy -deleted -deletedAt')
-      .populate("category_id", "title slug")
-      .populate("author_id", "fullName")
-      .sort(sort)
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip)
-      .lean();
+    const articles = await articleService.findAll(req.query, objectPagination);
 
     res.json({ 
       code: "success", 
@@ -74,15 +34,7 @@ export const index = async (req: Request, res: Response) => {
 // [GET] /client/articles/detail/:slug
 export const detail = async (req: Request, res: Response) => {
   try {
-    const article = await Article.findOne({ 
-      slug: req.params.slug, 
-      deleted: false,
-      status: 'published'
-    })
-      .select('-createBy -updateBy -deletedBy -deleted -deletedAt')
-      .populate("category_id", "title slug")
-      .populate("author_id", "fullName")
-      .lean();
+    const article = await articleService.findBySlug(req.params.slug as string);
 
     if (!article) {
       res.json({ code: "error", message: "Bài viết không tồn tại!" });
@@ -90,22 +42,10 @@ export const detail = async (req: Request, res: Response) => {
     }
 
     // Increment view count
-    await Article.updateOne(
-      { _id: article._id },
-      { $inc: { view_count: 1 } }
-    );
+    await articleService.incrementView(article._id.toString());
 
-    // Get related articles (same category, exclude current)
-    const relatedArticles = await Article.find({
-      category_id: article.category_id,
-      _id: { $ne: article._id },
-      deleted: false,
-      status: 'published'
-    })
-      .select('title slug thumbnail description published_at view_count')
-      .sort({ published_at: -1 })
-      .limit(4)
-      .lean();
+    // Get related articles
+    const relatedArticles = await articleService.getRelated(article._id.toString(), (article.category_id || "").toString(), 4);
 
     res.json({ 
       code: "success", 
@@ -122,17 +62,7 @@ export const detail = async (req: Request, res: Response) => {
 export const featured = async (req: Request, res: Response) => {
   try {
     const limit = parseInt(req.query.limit as string) || 6;
-
-    const articles = await Article.find({
-      deleted: false,
-      status: 'published',
-      featured: true
-    })
-      .select('title slug thumbnail description published_at view_count')
-      .populate("category_id", "title slug")
-      .sort({ published_at: -1 })
-      .limit(limit)
-      .lean();
+    const articles = await articleService.findFeatured(limit);
 
     res.json({ 
       code: "success", 
@@ -148,16 +78,7 @@ export const featured = async (req: Request, res: Response) => {
 export const popular = async (req: Request, res: Response) => {
   try {
     const limit = parseInt(req.query.limit as string) || 6;
-
-    const articles = await Article.find({
-      deleted: false,
-      status: 'published'
-    })
-      .select('title slug thumbnail description published_at view_count')
-      .populate("category_id", "title slug")
-      .sort({ view_count: -1 })
-      .limit(limit)
-      .lean();
+    const articles = await articleService.findPopular(limit);
 
     res.json({ 
       code: "success", 

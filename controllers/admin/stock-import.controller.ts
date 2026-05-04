@@ -1,9 +1,6 @@
 import { Request, Response } from "express";
 import mongoose from "mongoose";
-import StockImport from "../../models/stock-import.model";
-import { StockImportService } from "../../services/stock-import.service";
-import { filterStatusHelper } from "../../helpers/filterStatus.helper";
-import { searchHelper } from "../../helpers/search.helper";
+import { StockImportService } from "../../services/admin/stock-import.service";
 import { paginationHelper } from "../../helpers/pagination.helper";
 
 // [GET] /admin/stock-imports
@@ -16,34 +13,7 @@ export const index = async (req: Request, res: Response) => {
       return;
     }
 
-    let find: any = {
-      deleted: false
-    };
-
-    // Filter by status
-    if (req.query.status) {
-      find.status = req.query.status;
-    }
-
-    // Filter by date range
-    if (req.query.startDate || req.query.endDate) {
-      find.import_date = {};
-      if (req.query.startDate) {
-        find.import_date.$gte = new Date(req.query.startDate as string);
-      }
-      if (req.query.endDate) {
-        find.import_date.$lte = new Date(req.query.endDate as string);
-      }
-    }
-
-    // Search by import_code
-    const searchObject = searchHelper(req.query);
-    if (searchObject.regex) {
-      find.import_code = searchObject.regex;
-    }
-
-    // Pagination
-    const countImports = await StockImport.countDocuments(find);
+    const countImports = await StockImportService.count(req.query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -55,15 +25,7 @@ export const index = async (req: Request, res: Response) => {
       countImports
     );
 
-    const imports = await StockImport.find(find)
-      .populate("supplier_id", "name code")
-      .populate("createBy", "fullName")
-      .populate("updateBy", "fullName")
-      .populate("confirmedBy", "fullName")
-      .populate("cancelledBy", "fullName")
-      .sort({ import_date: -1 })
-      .limit(objectPagination.limitItems)
-      .skip(objectPagination.skip);
+    const imports = await StockImportService.findAll(req.query, objectPagination);
 
     res.json({ 
       code: "success", 
@@ -86,19 +48,13 @@ export const detail = async (req: Request, res: Response) => {
       return;
     }
 
-    console.log("Fetching stock import detail:", req.params.id);
-
-    // Fetch without populate first to test
-    const stockImport = await StockImport.findOne({ _id: req.params.id, deleted: false });
-
-    console.log("Stock import found (no populate):", stockImport ? "Yes" : "No");
+    const stockImport = await StockImportService.findById(req.params.id as string);
 
     if (!stockImport) {
       res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
       return;
     }
 
-    // Manually populate to avoid timeout
     await stockImport.populate([
       { path: "supplier_id", select: "name code contact_person phone" },
       { path: "items.product_id", select: "title sku thumbnail" },
@@ -107,8 +63,6 @@ export const detail = async (req: Request, res: Response) => {
       { path: "confirmedBy", select: "fullName" },
       { path: "cancelledBy", select: "fullName" }
     ]);
-
-    console.log("Stock import populated successfully");
 
     res.json({ code: "success", stockImport });
   } catch (error) {
@@ -127,32 +81,25 @@ export const createPost = async (req: Request, res: Response) => {
       return;
     }
 
-    // Validate items
     const validation = await StockImportService.validateItems(req.body.items);
     if (!validation.valid) {
       res.json({ code: "error", message: validation.message });
       return;
     }
 
-    // Generate import code
     req.body.import_code = await StockImportService.generateImportCode();
-
-    // Calculate totals
     const totals = StockImportService.calculateTotals(req.body.items);
     req.body.total_quantity = totals.total_quantity;
     req.body.total_amount = totals.total_amount;
 
-    // Set audit fields
     if (reqAuth.account) {
       req.body.createBy = reqAuth.account.id;
       req.body.updateBy = reqAuth.account.id;
     }
 
-    // Default status is draft
     req.body.status = 'draft';
 
-    const stockImport = new StockImport(req.body);
-    await stockImport.save();
+    await StockImportService.create(req.body);
 
     res.json({ 
       code: "success", 
@@ -175,8 +122,7 @@ export const editPatch = async (req: Request, res: Response) => {
       return;
     }
 
-    // Check if import exists and is draft
-    const stockImport = await StockImport.findOne({ _id: req.params.id, deleted: false });
+    const stockImport = await StockImportService.findById(req.params.id as string);
     if (!stockImport) {
       res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
       return;
@@ -187,7 +133,6 @@ export const editPatch = async (req: Request, res: Response) => {
       return;
     }
 
-    // Validate items if provided
     if (req.body.items) {
       const validation = await StockImportService.validateItems(req.body.items);
       if (!validation.valid) {
@@ -195,18 +140,16 @@ export const editPatch = async (req: Request, res: Response) => {
         return;
       }
 
-      // Recalculate totals
       const totals = StockImportService.calculateTotals(req.body.items);
       req.body.total_quantity = totals.total_quantity;
       req.body.total_amount = totals.total_amount;
     }
 
-    // Set updateBy field
     if (reqAuth.account) {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    await StockImport.updateOne({ _id: req.params.id }, req.body);
+    await StockImportService.update(req.params.id as string, req.body);
 
     res.json({ code: "success", message: "Cập nhật phiếu nhập kho thành công!" });
   } catch (error: any) {
@@ -229,8 +172,7 @@ export const confirm = async (req: Request, res: Response) => {
       return;
     }
 
-    // Check if import exists and is draft
-    const stockImport = await StockImport.findOne({ _id: req.params.id, deleted: false });
+    const stockImport = await StockImportService.findById(req.params.id as string);
     if (!stockImport) {
       res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
       await session.abortTransaction();
@@ -243,10 +185,8 @@ export const confirm = async (req: Request, res: Response) => {
       return;
     }
 
-    // Update product stock
     await StockImportService.updateProductStock(stockImport.items, session);
 
-    // Update import status
     const updateData: any = {
       status: 'confirmed',
       confirmedBy: reqAuth.account?.id,
@@ -254,7 +194,7 @@ export const confirm = async (req: Request, res: Response) => {
       updateBy: reqAuth.account?.id
     };
 
-    await StockImport.updateOne({ _id: req.params.id }, updateData, { session });
+    await StockImportService.update(req.params.id as string, updateData, session);
 
     await session.commitTransaction();
 
@@ -282,28 +222,23 @@ export const cancel = async (req: Request, res: Response) => {
       return;
     }
 
-    // Check if import exists
-    const stockImport = await StockImport.findOne({ _id: req.params.id, deleted: false });
+    const stockImport = await StockImportService.findById(req.params.id as string);
     if (!stockImport) {
       res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
       await session.abortTransaction();
       return;
     }
 
-    // Check if already cancelled
     if (stockImport.status === 'cancelled') {
       res.json({ code: "error", message: "Phiếu đã bị hủy trước đó!" });
       await session.abortTransaction();
       return;
     }
 
-    // Only rollback stock if confirmed (draft hasn't updated stock yet)
     if (stockImport.status === 'confirmed') {
       await StockImportService.rollbackProductStock(stockImport.items, session);
     }
-    // If draft, just change status (no rollback needed)
 
-    // Update import status
     const updateData: any = {
       status: 'cancelled',
       cancelledBy: reqAuth.account?.id,
@@ -311,7 +246,7 @@ export const cancel = async (req: Request, res: Response) => {
       updateBy: reqAuth.account?.id
     };
 
-    await StockImport.updateOne({ _id: req.params.id }, updateData, { session });
+    await StockImportService.update(req.params.id as string, updateData, session);
 
     await session.commitTransaction();
 
@@ -339,14 +274,12 @@ export const stockImportDelete = async (req: Request, res: Response) => {
       return;
     }
 
-    // Check if import exists
-    const stockImport = await StockImport.findOne({ _id: req.params.id, deleted: false });
+    const stockImport = await StockImportService.findById(req.params.id as string);
     if (!stockImport) {
       res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
       return;
     }
 
-    // Only allow delete when status is draft or cancelled
     if (stockImport.status === 'confirmed') {
       res.json({ code: "error", message: "Không thể xóa phiếu nhập đã xác nhận! Vui lòng hủy phiếu trước khi xóa." });
       return;
@@ -354,14 +287,11 @@ export const stockImportDelete = async (req: Request, res: Response) => {
 
     const updateData: any = {
       deleted: true,
-      deletedAt: new Date()
+      deletedAt: new Date(),
+      deletedBy: reqAuth.account?.id
     };
 
-    if (reqAuth.account) {
-      updateData.deletedBy = reqAuth.account.id;
-    }
-
-    await StockImport.updateOne({ _id: req.params.id }, updateData);
+    await StockImportService.update(req.params.id as string, updateData);
 
     res.json({ code: "success", message: "Xóa phiếu nhập kho thành công!" });
   } catch (error) {
