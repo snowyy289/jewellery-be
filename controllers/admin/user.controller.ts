@@ -11,8 +11,7 @@ export const index = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("user-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem danh sách người dùng!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem danh sách người dùng!" });
     }
 
     // Search
@@ -39,15 +38,16 @@ export const index = async (req: Request, res: Response) => {
     // Filter Status (for UI)
     const filterStatus = filterStatusHelper(req.query);
 
-    res.json({ 
-      code: "success", 
-      users,
+    res.status(200).json({ 
+      code: 200,
+      message: "Get users successfully",
+      data: users,
       pagination: objectPagination,
       filterStatus: filterStatus
     });
   } catch (error) {
     console.error("User index error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -57,21 +57,19 @@ export const detail = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("user-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem thông tin người dùng!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem thông tin người dùng!" });
     }
 
     const user = await userService.findById(req.params.id as string);
 
     if (!user) {
-      res.json({ code: "error", message: "Người dùng không tồn tại!" });
-      return;
+      return res.status(404).json({ code: 404, message: "Người dùng không tồn tại!" });
     }
 
-    res.json({ code: "success", user });
+    res.status(200).json({ code: 200, message: "Get user successfully", data: user });
   } catch (error) {
     console.error("User detail error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -81,15 +79,13 @@ export const createPost = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("user-create");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền tạo người dùng!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền tạo người dùng!" });
     }
 
     // Check email
     const existUser = await userService.findByEmail(req.body.email);
     if (existUser) {
-      res.json({ code: "error", message: "Email đã được sử dụng!" });
-      return;
+      return res.status(400).json({ code: 400, message: "Email đã được sử dụng!" });
     }
 
     // Hash password
@@ -109,10 +105,10 @@ export const createPost = async (req: Request, res: Response) => {
 
     await userService.create(req.body);
 
-    res.json({ code: "success", message: "Tạo người dùng thành công!" });
+    res.status(201).json({ code: 201, message: "Tạo người dùng thành công!" });
   } catch (error) {
     console.error("User create error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -122,8 +118,7 @@ export const editPatch = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("user-edit");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền chỉnh sửa người dùng!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền chỉnh sửa người dùng!" });
     }
 
     // Hash password if changed
@@ -140,10 +135,10 @@ export const editPatch = async (req: Request, res: Response) => {
 
     await userService.update(req.params.id as string, req.body);
 
-    res.json({ code: "success", message: "Cập nhật người dùng thành công!" });
+    res.status(200).json({ code: 200, message: "Cập nhật người dùng thành công!" });
   } catch (error) {
     console.error("User edit error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -153,8 +148,7 @@ export const userDelete = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("user-delete");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xóa người dùng!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xóa người dùng!" });
     }
 
     const updateData: any = {
@@ -168,9 +162,9 @@ export const userDelete = async (req: Request, res: Response) => {
 
     await userService.delete(req.params.id as string, updateData);
 
-    res.json({ code: "success", message: "Xóa người dùng thành công!" });
+    res.status(200).json({ code: 200, message: "Xóa người dùng thành công!" });
   } catch (error) {
     console.error("User delete error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };

@@ -11,8 +11,7 @@ export const index = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("brand-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem thương hiệu!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem thương hiệu!" });
     }
 
     // Search
@@ -39,15 +38,16 @@ export const index = async (req: Request, res: Response) => {
     // Filter Status (for UI)
     const filterStatus = filterStatusHelper(req.query);
 
-    res.json({ 
-      code: "success", 
-      brands,
+    res.status(200).json({ 
+      code: 200,
+      message: "Get brands successfully",
+      data: brands,
       pagination: objectPagination,
       filterStatus: filterStatus
     });
   } catch (error) {
     console.error("Brand index error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -57,8 +57,7 @@ export const createPost = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("brand-create");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền tạo thương hiệu!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền tạo thương hiệu!" });
     }
 
     if (!req.body.position) {
@@ -77,10 +76,10 @@ export const createPost = async (req: Request, res: Response) => {
 
     await brandService.create(req.body);
 
-    res.json({ code: "success", message: "Tạo thương hiệu thành công!" });
+    res.status(201).json({ code: 201, message: "Tạo thương hiệu thành công!" });
   } catch (error) {
     console.error("Brand create error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -90,8 +89,7 @@ export const editPatch = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("brand-edit");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền sửa thương hiệu!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền sửa thương hiệu!" });
     }
 
     if (req.body.title) {
@@ -104,10 +102,10 @@ export const editPatch = async (req: Request, res: Response) => {
 
     await brandService.update(req.params.id as string, req.body);
 
-    res.json({ code: "success", message: "Cập nhật thương hiệu thành công!" });
+    res.status(200).json({ code: 200, message: "Cập nhật thương hiệu thành công!" });
   } catch (error) {
     console.error("Brand edit error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -117,8 +115,7 @@ export const brandDelete = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("brand-delete");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xóa thương hiệu!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xóa thương hiệu!" });
     }
 
     const updateData: any = {
@@ -132,8 +129,8 @@ export const brandDelete = async (req: Request, res: Response) => {
 
     await brandService.delete(req.params.id as string, updateData);
 
-    res.json({ code: "success", message: "Xóa thương hiệu thành công!" });
+    res.status(200).json({ code: 200, message: "Xóa thương hiệu thành công!" });
   } catch (error) {
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };

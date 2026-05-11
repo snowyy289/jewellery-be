@@ -3,7 +3,7 @@ import { convertToSlug } from "../../helpers/slug.helper";
 import { filterStatusHelper } from "../../helpers/filterStatus.helper";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
-import { ProductService } from "../../services/admin/product.service";
+import { productService } from "../../services/admin/product.service";
 
 // [GET] /admin/products
 export const index = async (req: Request, res: Response) => {
@@ -11,18 +11,23 @@ export const index = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("product-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem sản phẩm!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem sản phẩm!" });
     }
 
     // Build search regex if needed
     const searchObject = searchHelper(req.query);
+    console.log("🔍 Search Object:", searchObject);
+    
+    // Create a mutable query object
+    const queryFilter: any = { ...req.query };
     if (searchObject.regex) {
-      req.query.title = searchObject.regex as any;
+      queryFilter.title = searchObject.regex;
+      console.log("🔍 Setting title filter to regex:", searchObject.regex);
     }
 
     // Pagination
-    const countProducts = await ProductService.count(req.query);
+    const countProducts = await productService.count(queryFilter);
+    console.log("📊 Count products:", countProducts);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -34,20 +39,21 @@ export const index = async (req: Request, res: Response) => {
       countProducts
     );
 
-    const products = await ProductService.findAll(req.query, objectPagination);
+    const products = await productService.findAll(queryFilter, objectPagination);
 
     // Filter Status (for UI)
     const filterStatus = filterStatusHelper(req.query);
 
-    res.json({ 
-      code: "success", 
-      products,
+    res.status(200).json({ 
+      code: 200,
+      message: "Get products successfully",
+      data: products,
       pagination: objectPagination,
       filterStatus: filterStatus
     });
   } catch (error) {
     console.error("Product index error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -57,8 +63,7 @@ export const createPost = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("product-create");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền tạo sản phẩm!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền tạo sản phẩm!" });
     }
 
     // Force stock to 0 when creating new product
@@ -66,7 +71,7 @@ export const createPost = async (req: Request, res: Response) => {
 
     // Auto-assign position if not provided
     if (!req.body.position) {
-      const count = await ProductService.count({});
+      const count = await productService.count({});
       req.body.position = count + 1;
     }
 
@@ -81,22 +86,21 @@ export const createPost = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    await ProductService.create(req.body);
+    await productService.create(req.body);
 
-    res.json({ code: "success", message: "Tạo sản phẩm thành công!" });
+    res.status(201).json({ code: 201, message: "Tạo sản phẩm thành công!" });
   } catch (error: any) {
     console.error("Product create error:", error);
     if (error.code === 11000) {
       if (error.keyPattern.slug) {
-        res.json({ code: "error", message: "Slug đã tồn tại!" });
+        return res.status(400).json({ code: 400, message: "Slug đã tồn tại!" });
       } else if (error.keyPattern.sku) {
-        res.json({ code: "error", message: "Mã SKU đã tồn tại!" });
+        return res.status(400).json({ code: 400, message: "Mã SKU đã tồn tại!" });
       } else {
-        res.json({ code: "error", message: "Dữ liệu trùng lặp!" });
+        return res.status(400).json({ code: 400, message: "Dữ liệu trùng lặp!" });
       }
-    } else {
-      res.json({ code: "error", message: "Lỗi Server!" });
     }
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -106,20 +110,18 @@ export const detail = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("product-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem sản phẩm!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem sản phẩm!" });
     }
 
-    const product = await ProductService.findById(req.params.id as string);
+    const product = await productService.findById(req.params.id as string);
 
     if (!product) {
-      res.json({ code: "error", message: "Sản phẩm không tồn tại!" });
-      return;
+      return res.status(404).json({ code: 404, message: "Sản phẩm không tồn tại!" });
     }
 
-    res.json({ code: "success", product });
+    res.status(200).json({ code: 200, message: "Get product successfully", data: product });
   } catch (error) {
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -129,8 +131,7 @@ export const editPatch = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("product-edit");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền sửa sản phẩm!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền sửa sản phẩm!" });
     }
 
     // Prevent direct stock modification
@@ -148,21 +149,20 @@ export const editPatch = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
-    await ProductService.update(req.params.id as string, req.body);
+    await productService.update(req.params.id as string, req.body);
 
-    res.json({ code: "success", message: "Cập nhật sản phẩm thành công!" });
+    res.status(200).json({ code: 200, message: "Cập nhật sản phẩm thành công!" });
   } catch (error: any) {
     if (error.code === 11000) {
       if (error.keyPattern.slug) {
-        res.json({ code: "error", message: "Slug đã tồn tại!" });
+        return res.status(400).json({ code: 400, message: "Slug đã tồn tại!" });
       } else if (error.keyPattern.sku) {
-        res.json({ code: "error", message: "Mã SKU đã tồn tại!" });
+        return res.status(400).json({ code: 400, message: "Mã SKU đã tồn tại!" });
       } else {
-        res.json({ code: "error", message: "Dữ liệu trùng lặp!" });
+        return res.status(400).json({ code: 400, message: "Dữ liệu trùng lặp!" });
       }
-    } else {
-      res.json({ code: "error", message: "Lỗi Server!" });
     }
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -172,8 +172,7 @@ export const productDelete = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("product-delete");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xóa sản phẩm!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xóa sản phẩm!" });
     }
 
     const updateData: any = {
@@ -185,10 +184,10 @@ export const productDelete = async (req: Request, res: Response) => {
       updateData.deletedBy = reqAuth.account.id;
     }
 
-    await ProductService.delete(req.params.id as string, updateData);
+    await productService.delete(req.params.id as string, updateData);
 
-    res.json({ code: "success", message: "Xóa sản phẩm thành công!" });
+    res.status(200).json({ code: 200, message: "Xóa sản phẩm thành công!" });
   } catch (error) {
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };

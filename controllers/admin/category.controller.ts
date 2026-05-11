@@ -11,8 +11,7 @@ export const index = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("category-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem danh mục!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem danh mục!" });
     }
 
     // Search
@@ -39,15 +38,16 @@ export const index = async (req: Request, res: Response) => {
     // Filter Status (for UI)
     const filterStatus = filterStatusHelper(req.query);
 
-    res.json({ 
-      code: "success", 
-      categories,
+    res.status(200).json({ 
+      code: 200,
+      message: "Get categories successfully",
+      data: categories,
       pagination: objectPagination,
       filterStatus: filterStatus
     });
   } catch (error) {
     console.error("Category index error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -57,21 +57,19 @@ export const detail = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("category-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem danh mục!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem danh mục!" });
     }
 
     const category = await categoryService.findById(req.params.id as string);
 
     if (!category) {
-      res.json({ code: "error", message: "Danh mục không tồn tại!" });
-      return;
+      return res.status(404).json({ code: 404, message: "Danh mục không tồn tại!" });
     }
 
-    res.json({ code: "success", category });
+    res.status(200).json({ code: 200, message: "Get category successfully", data: category });
   } catch (error) {
     console.error("Category detail error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -81,8 +79,7 @@ export const createPost = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("category-create");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền tạo danh mục!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền tạo danh mục!" });
     }
 
     if (!req.body.position) {
@@ -101,10 +98,10 @@ export const createPost = async (req: Request, res: Response) => {
 
     await categoryService.create(req.body);
 
-    res.json({ code: "success", message: "Tạo danh mục thành công!" });
+    res.status(201).json({ code: 201, message: "Tạo danh mục thành công!" });
   } catch (error) {
     console.error("Category create error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -114,8 +111,7 @@ export const editPatch = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("category-edit");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền sửa danh mục!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền sửa danh mục!" });
     }
 
     if (req.body.title) {
@@ -128,10 +124,10 @@ export const editPatch = async (req: Request, res: Response) => {
 
     await categoryService.update(req.params.id as string, req.body);
 
-    res.json({ code: "success", message: "Cập nhật danh mục thành công!" });
+    res.status(200).json({ code: 200, message: "Cập nhật danh mục thành công!" });
   } catch (error) {
     console.error("Category edit error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -141,8 +137,7 @@ export const categoryDelete = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("category-delete");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xóa danh mục!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xóa danh mục!" });
     }
 
     const updateData: any = {
@@ -156,8 +151,8 @@ export const categoryDelete = async (req: Request, res: Response) => {
 
     await categoryService.delete(req.params.id as string, updateData);
 
-    res.json({ code: "success", message: "Xóa danh mục thành công!" });
+    res.status(200).json({ code: 200, message: "Xóa danh mục thành công!" });
   } catch (error) {
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };

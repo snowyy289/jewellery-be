@@ -9,8 +9,7 @@ export const index = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-import-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem phiếu nhập kho!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem phiếu nhập kho!" });
     }
 
     const countImports = await StockImportService.count(req.query);
@@ -27,14 +26,15 @@ export const index = async (req: Request, res: Response) => {
 
     const imports = await StockImportService.findAll(req.query, objectPagination);
 
-    res.json({ 
-      code: "success", 
-      imports,
+    res.status(200).json({ 
+      code: 200,
+      message: "Get stock imports successfully",
+      data: imports,
       pagination: objectPagination
     });
   } catch (error) {
     console.error("Stock import index error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -44,15 +44,13 @@ export const detail = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-import-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem phiếu nhập kho!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem phiếu nhập kho!" });
     }
 
     const stockImport = await StockImportService.findById(req.params.id as string);
 
     if (!stockImport) {
-      res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
-      return;
+      return res.status(404).json({ code: 404, message: "Phiếu nhập kho không tồn tại!" });
     }
 
     await stockImport.populate([
@@ -64,10 +62,10 @@ export const detail = async (req: Request, res: Response) => {
       { path: "cancelledBy", select: "fullName" }
     ]);
 
-    res.json({ code: "success", stockImport });
+    res.status(200).json({ code: 200, message: "Get stock import successfully", data: stockImport });
   } catch (error) {
     console.error("Stock import detail error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -77,14 +75,12 @@ export const createPost = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-import-create");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền tạo phiếu nhập kho!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền tạo phiếu nhập kho!" });
     }
 
     const validation = await StockImportService.validateItems(req.body.items);
     if (!validation.valid) {
-      res.json({ code: "error", message: validation.message });
-      return;
+      return res.status(400).json({ code: 400, message: validation.message });
     }
 
     req.body.import_code = await StockImportService.generateImportCode();
@@ -101,14 +97,14 @@ export const createPost = async (req: Request, res: Response) => {
 
     await StockImportService.create(req.body);
 
-    res.json({ 
-      code: "success", 
+    res.status(201).json({ 
+      code: 201, 
       message: "Tạo phiếu nhập kho thành công!",
       import_code: req.body.import_code
     });
   } catch (error: any) {
     console.error("Stock import create error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -118,26 +114,22 @@ export const editPatch = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-import-edit");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền sửa phiếu nhập kho!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền sửa phiếu nhập kho!" });
     }
 
     const stockImport = await StockImportService.findById(req.params.id as string);
     if (!stockImport) {
-      res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
-      return;
+      return res.status(404).json({ code: 404, message: "Phiếu nhập kho không tồn tại!" });
     }
 
     if (stockImport.status !== 'draft') {
-      res.json({ code: "error", message: "Chỉ có thể sửa phiếu ở trạng thái nháp!" });
-      return;
+      return res.status(400).json({ code: 400, message: "Chỉ có thể sửa phiếu ở trạng thái nháp!" });
     }
 
     if (req.body.items) {
       const validation = await StockImportService.validateItems(req.body.items);
       if (!validation.valid) {
-        res.json({ code: "error", message: validation.message });
-        return;
+        return res.status(400).json({ code: 400, message: validation.message });
       }
 
       const totals = StockImportService.calculateTotals(req.body.items);
@@ -151,10 +143,10 @@ export const editPatch = async (req: Request, res: Response) => {
 
     await StockImportService.update(req.params.id as string, req.body);
 
-    res.json({ code: "success", message: "Cập nhật phiếu nhập kho thành công!" });
+    res.status(200).json({ code: 200, message: "Cập nhật phiếu nhập kho thành công!" });
   } catch (error: any) {
     console.error("Stock import edit error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -167,22 +159,19 @@ export const confirm = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-import-confirm");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xác nhận phiếu nhập kho!" });
       await session.abortTransaction();
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xác nhận phiếu nhập kho!" });
     }
 
     const stockImport = await StockImportService.findById(req.params.id as string);
     if (!stockImport) {
-      res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
       await session.abortTransaction();
-      return;
+      return res.status(404).json({ code: 404, message: "Phiếu nhập kho không tồn tại!" });
     }
 
     if (stockImport.status !== 'draft') {
-      res.json({ code: "error", message: "Chỉ có thể xác nhận phiếu ở trạng thái nháp!" });
       await session.abortTransaction();
-      return;
+      return res.status(400).json({ code: 400, message: "Chỉ có thể xác nhận phiếu ở trạng thái nháp!" });
     }
 
     await StockImportService.updateProductStock(stockImport.items, session);
@@ -198,11 +187,11 @@ export const confirm = async (req: Request, res: Response) => {
 
     await session.commitTransaction();
 
-    res.json({ code: "success", message: "Xác nhận phiếu nhập kho thành công!" });
+    res.status(200).json({ code: 200, message: "Xác nhận phiếu nhập kho thành công!" });
   } catch (error) {
     await session.abortTransaction();
     console.error("Stock import confirm error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   } finally {
     session.endSession();
   }
@@ -217,22 +206,19 @@ export const cancel = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-import-cancel");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền hủy phiếu nhập kho!" });
       await session.abortTransaction();
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền hủy phiếu nhập kho!" });
     }
 
     const stockImport = await StockImportService.findById(req.params.id as string);
     if (!stockImport) {
-      res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
       await session.abortTransaction();
-      return;
+      return res.status(404).json({ code: 404, message: "Phiếu nhập kho không tồn tại!" });
     }
 
     if (stockImport.status === 'cancelled') {
-      res.json({ code: "error", message: "Phiếu đã bị hủy trước đó!" });
       await session.abortTransaction();
-      return;
+      return res.status(400).json({ code: 400, message: "Phiếu đã bị hủy trước đó!" });
     }
 
     if (stockImport.status === 'confirmed') {
@@ -254,11 +240,11 @@ export const cancel = async (req: Request, res: Response) => {
       ? "Hủy phiếu nhập kho và hoàn lại tồn kho thành công!"
       : "Hủy phiếu nhập kho thành công!";
 
-    res.json({ code: "success", message });
+    res.status(200).json({ code: 200, message });
   } catch (error) {
     await session.abortTransaction();
     console.error("Stock import cancel error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   } finally {
     session.endSession();
   }
@@ -270,19 +256,16 @@ export const stockImportDelete = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-import-delete");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xóa phiếu nhập kho!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xóa phiếu nhập kho!" });
     }
 
     const stockImport = await StockImportService.findById(req.params.id as string);
     if (!stockImport) {
-      res.json({ code: "error", message: "Phiếu nhập kho không tồn tại!" });
-      return;
+      return res.status(404).json({ code: 404, message: "Phiếu nhập kho không tồn tại!" });
     }
 
     if (stockImport.status === 'confirmed') {
-      res.json({ code: "error", message: "Không thể xóa phiếu nhập đã xác nhận! Vui lòng hủy phiếu trước khi xóa." });
-      return;
+      return res.status(400).json({ code: 400, message: "Không thể xóa phiếu nhập đã xác nhận! Vui lòng hủy phiếu trước khi xóa." });
     }
 
     const updateData: any = {
@@ -293,9 +276,9 @@ export const stockImportDelete = async (req: Request, res: Response) => {
 
     await StockImportService.update(req.params.id as string, updateData);
 
-    res.json({ code: "success", message: "Xóa phiếu nhập kho thành công!" });
+    res.status(200).json({ code: 200, message: "Xóa phiếu nhập kho thành công!" });
   } catch (error) {
     console.error("Stock import delete error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };

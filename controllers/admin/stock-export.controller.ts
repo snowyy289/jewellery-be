@@ -20,10 +20,10 @@ export const index = async (req: Request, res: Response) => {
 
         const stockExports = await stockExportService.findAll(req.query, objectPagination);
 
-        res.json({
-            code: "success",
+        res.status(200).json({
+            code: 200,
             message: "Lấy danh sách phiếu xuất kho thành công!",
-            stockExports,
+            data: stockExports,
             pagination: {
                 page: Number(page),
                 limit: Number(limit),
@@ -33,7 +33,7 @@ export const index = async (req: Request, res: Response) => {
         });
     } catch (error) {
         console.error("Stock export index error:", error);
-        res.json({ code: "error", message: "Lỗi Server!" });
+        res.status(500).json({ code: 500, message: "Lỗi Server!" });
     }
 };
 
@@ -43,18 +43,17 @@ export const detail = async (req: Request, res: Response) => {
         const stockExport = await stockExportService.findById(req.params.id as string);
 
         if (!stockExport) {
-            res.json({ code: "error", message: "Phiếu xuất kho không tồn tại!" });
-            return;
+            return res.status(404).json({ code: 404, message: "Phiếu xuất kho không tồn tại!" });
         }
 
-        res.json({
-            code: "success",
+        res.status(200).json({
+            code: 200,
             message: "Lấy chi tiết phiếu xuất kho thành công!",
-            stockExport
+            data: stockExport
         });
     } catch (error) {
         console.error("Stock export detail error:", error);
-        res.json({ code: "error", message: "Lỗi Server!" });
+        res.status(500).json({ code: 500, message: "Lỗi Server!" });
     }
 };
 
@@ -65,16 +64,14 @@ export const createPost = async (req: Request, res: Response) => {
         const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-export-create");
         
         if (reqAuth.permissions && !hasPermission) {
-            res.json({ code: "error", message: "Không có quyền tạo phiếu xuất kho!" });
-            return;
+            return res.status(403).json({ code: 403, message: "Không có quyền tạo phiếu xuất kho!" });
         }
 
         // Validate items using service (throws error if invalid)
         try {
             stockExportService.validateItems(req.body.items);
         } catch (validationError: any) {
-            res.json({ code: "error", message: validationError.message });
-            return;
+            return res.status(400).json({ code: 400, message: validationError.message });
         }
 
         req.body.export_code = await stockExportService.generateExportCode();
@@ -91,14 +88,14 @@ export const createPost = async (req: Request, res: Response) => {
 
         await stockExportService.create(req.body);
 
-        res.json({
-            code: "success",
+        res.status(201).json({
+            code: 201,
             message: "Tạo phiếu xuất kho thành công!",
             export_code: req.body.export_code
         });
     } catch (error: any) {
         console.error("Stock export create error:", error);
-        res.json({ code: "error", message: "Lỗi Server!" });
+        res.status(500).json({ code: 500, message: "Lỗi Server!" });
     }
 };
 
@@ -109,27 +106,23 @@ export const editPatch = async (req: Request, res: Response) => {
         const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-export-edit");
         
         if (reqAuth.permissions && !hasPermission) {
-            res.json({ code: "error", message: "Không có quyền sửa phiếu xuất kho!" });
-            return;
+            return res.status(403).json({ code: 403, message: "Không có quyền sửa phiếu xuất kho!" });
         }
 
         const stockExport = await stockExportService.findByIdRaw(req.params.id as string);
         if (!stockExport) {
-            res.json({ code: "error", message: "Phiếu xuất kho không tồn tại!" });
-            return;
+            return res.status(404).json({ code: 404, message: "Phiếu xuất kho không tồn tại!" });
         }
 
         if (stockExport.status !== 'draft') {
-            res.json({ code: "error", message: "Chỉ có thể sửa phiếu ở trạng thái nháp!" });
-            return;
+            return res.status(400).json({ code: 400, message: "Chỉ có thể sửa phiếu ở trạng thái nháp!" });
         }
 
         if (req.body.items) {
             try {
                 stockExportService.validateItems(req.body.items);
             } catch (validationError: any) {
-                res.json({ code: "error", message: validationError.message });
-                return;
+                return res.status(400).json({ code: 400, message: validationError.message });
             }
 
             const totals = stockExportService.calculateTotals(req.body.items);
@@ -143,10 +136,10 @@ export const editPatch = async (req: Request, res: Response) => {
 
         await stockExportService.update(req.params.id as string, req.body);
 
-        res.json({ code: "success", message: "Cập nhật phiếu xuất kho thành công!" });
+        res.status(200).json({ code: 200, message: "Cập nhật phiếu xuất kho thành công!" });
     } catch (error: any) {
         console.error("Stock export edit error:", error);
-        res.json({ code: "error", message: "Lỗi Server!" });
+        res.status(500).json({ code: 500, message: "Lỗi Server!" });
     }
 };
 
@@ -160,31 +153,27 @@ export const confirm = async (req: Request, res: Response) => {
         const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-export-confirm");
         
         if (reqAuth.permissions && !hasPermission) {
-            res.json({ code: "error", message: "Không có quyền xác nhận phiếu xuất kho!" });
             await session.abortTransaction();
-            return;
+            return res.status(403).json({ code: 403, message: "Không có quyền xác nhận phiếu xuất kho!" });
         }
 
         const stockExport = await stockExportService.findByIdRaw(req.params.id as string);
         if (!stockExport) {
-            res.json({ code: "error", message: "Phiếu xuất kho không tồn tại!" });
             await session.abortTransaction();
-            return;
+            return res.status(404).json({ code: 404, message: "Phiếu xuất kho không tồn tại!" });
         }
 
         if (stockExport.status !== 'draft') {
-            res.json({ code: "error", message: "Chỉ có thể xác nhận phiếu ở trạng thái nháp!" });
             await session.abortTransaction();
-            return;
+            return res.status(400).json({ code: 400, message: "Chỉ có thể xác nhận phiếu ở trạng thái nháp!" });
         }
 
         // Validate stock availability before confirming
         try {
             await stockExportService.validateItemsWithStock(stockExport.items);
         } catch (validationError: any) {
-            res.json({ code: "error", message: validationError.message });
             await session.abortTransaction();
-            return;
+            return res.status(400).json({ code: 400, message: validationError.message });
         }
 
         await stockExportService.updateProductStock(stockExport.items, session);
@@ -200,11 +189,11 @@ export const confirm = async (req: Request, res: Response) => {
 
         await session.commitTransaction();
 
-        res.json({ code: "success", message: "Xác nhận phiếu xuất kho thành công!" });
+        res.status(200).json({ code: 200, message: "Xác nhận phiếu xuất kho thành công!" });
     } catch (error) {
         await session.abortTransaction();
         console.error("Stock export confirm error:", error);
-        res.json({ code: "error", message: "Lỗi Server!" });
+        res.status(500).json({ code: 500, message: "Lỗi Server!" });
     } finally {
         session.endSession();
     }
@@ -220,22 +209,19 @@ export const cancel = async (req: Request, res: Response) => {
         const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-export-cancel");
         
         if (reqAuth.permissions && !hasPermission) {
-            res.json({ code: "error", message: "Không có quyền hủy phiếu xuất kho!" });
             await session.abortTransaction();
-            return;
+            return res.status(403).json({ code: 403, message: "Không có quyền hủy phiếu xuất kho!" });
         }
 
         const stockExport = await stockExportService.findByIdRaw(req.params.id as string);
         if (!stockExport) {
-            res.json({ code: "error", message: "Phiếu xuất kho không tồn tại!" });
             await session.abortTransaction();
-            return;
+            return res.status(404).json({ code: 404, message: "Phiếu xuất kho không tồn tại!" });
         }
 
         if (stockExport.status === 'cancelled') {
-            res.json({ code: "error", message: "Phiếu đã bị hủy trước đó!" });
             await session.abortTransaction();
-            return;
+            return res.status(400).json({ code: 400, message: "Phiếu đã bị hủy trước đó!" });
         }
 
         if (stockExport.status === 'confirmed') {
@@ -257,11 +243,11 @@ export const cancel = async (req: Request, res: Response) => {
             ? "Hủy phiếu xuất kho và hoàn lại tồn kho thành công!"
             : "Hủy phiếu xuất kho thành công!";
 
-        res.json({ code: "success", message });
+        res.status(200).json({ code: 200, message });
     } catch (error) {
         await session.abortTransaction();
         console.error("Stock export cancel error:", error);
-        res.json({ code: "error", message: "Lỗi Server!" });
+        res.status(500).json({ code: 500, message: "Lỗi Server!" });
     } finally {
         session.endSession();
     }
@@ -274,19 +260,16 @@ export const stockExportDelete = async (req: Request, res: Response) => {
         const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("stock-export-delete");
         
         if (reqAuth.permissions && !hasPermission) {
-            res.json({ code: "error", message: "Không có quyền xóa phiếu xuất kho!" });
-            return;
+            return res.status(403).json({ code: 403, message: "Không có quyền xóa phiếu xuất kho!" });
         }
 
         const stockExport = await stockExportService.findByIdRaw(req.params.id as string);
         if (!stockExport) {
-            res.json({ code: "error", message: "Phiếu xuất kho không tồn tại!" });
-            return;
+            return res.status(404).json({ code: 404, message: "Phiếu xuất kho không tồn tại!" });
         }
 
         if (stockExport.status === 'confirmed') {
-            res.json({ code: "error", message: "Không thể xóa phiếu xuất đã xác nhận! Vui lòng hủy phiếu trước khi xóa." });
-            return;
+            return res.status(400).json({ code: 400, message: "Không thể xóa phiếu xuất đã xác nhận! Vui lòng hủy phiếu trước khi xóa." });
         }
 
         const updateData: any = {
@@ -300,12 +283,12 @@ export const stockExportDelete = async (req: Request, res: Response) => {
 
         await stockExportService.update(req.params.id as string, updateData);
 
-        res.json({
-            code: "success",
+        res.status(200).json({
+            code: 200,
             message: "Xóa phiếu xuất kho thành công!"
         });
     } catch (error) {
         console.error("Stock export delete error:", error);
-        res.json({ code: "error", message: "Lỗi Server!" });
+        res.status(500).json({ code: 500, message: "Lỗi Server!" });
     }
 };

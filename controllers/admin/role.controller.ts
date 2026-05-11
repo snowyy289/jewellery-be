@@ -10,8 +10,7 @@ export const roleList = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("rolelist-view");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem danh sách nhóm quyền!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem danh sách nhóm quyền!" });
     }
 
     // Search
@@ -35,14 +34,15 @@ export const roleList = async (req: Request, res: Response) => {
 
     const roles = await roleService.findAll(req.query, objectPagination);
 
-    res.json({
-      code: "success",
-      roles: roles,
+    res.status(200).json({
+      code: 200,
+      message: "Get roles successfully",
+      data: roles,
       pagination: objectPagination
     });
   } catch (error) {
     console.error("Role list error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -50,13 +50,14 @@ export const roleList = async (req: Request, res: Response) => {
 export const rolePermissions = async (req: Request, res: Response) => {
   try {
     const permissions = await permissionService.findAll();
-    res.json({
-      code: "success",
-      permissionList: permissions
+    res.status(200).json({
+      code: 200,
+      message: "Get permissions successfully",
+      data: permissions
     });
   } catch (error) {
     console.error("Role permissions error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -68,11 +69,10 @@ export const roleCreatePost = async (req: Request, res: Response) => {
     // Check quyền (nếu middleware phân quyền đã nhồi vào req.permissions)
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("rolelist-create");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({
-        code: "error",
+      return res.status(403).json({
+        code: 403,
         message: "Không có quyền sử dụng tính năng này!",
       });
-      return;
     }
 
     if (reqAuth.account) {
@@ -82,13 +82,13 @@ export const roleCreatePost = async (req: Request, res: Response) => {
 
     await roleService.create(req.body);
     
-    res.json({
-      code: "success",
+    res.status(201).json({
+      code: 201,
       message: "Tạo nhóm quyền thành công"
     });
   } catch (error) {
     console.error("Role create error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -99,11 +99,10 @@ export const roleEditPatch = async (req: Request, res: Response) => {
 
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("rolelist-edit");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({
-        code: "error",
+      return res.status(403).json({
+        code: 403,
         message: "Không có quyền sử dụng tính năng này!",
       });
-      return;
     }
 
     const id = req.params.id as string;
@@ -114,14 +113,14 @@ export const roleEditPatch = async (req: Request, res: Response) => {
 
     await roleService.update(id, req.body);
 
-    res.json({
-      code: "success",
+    res.status(200).json({
+      code: 200,
       message: "Cập nhật nhóm quyền thành công!"
     });
   } catch (error) {
     console.error("Role edit error:", error);
-    res.json({
-      code: "error",
+    res.status(500).json({
+      code: 500,
       message: "Id không tồn tại hoặc Lỗi Server!",
     });
   }
@@ -133,11 +132,10 @@ export const roleDelete = async (req: Request, res: Response) => {
     const reqAuth = req as any;
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("rolelist-delete");
     if (reqAuth.permissions && !hasPermission) {
-      res.json({
-        code: "error",
+      return res.status(403).json({
+        code: 403,
         message: "Không có quyền sử dụng tính năng này!",
       });
-      return;
     }
 
     const id = req.params.id as string;
@@ -152,14 +150,14 @@ export const roleDelete = async (req: Request, res: Response) => {
 
     await roleService.delete(id, updateData);
 
-    res.json({
-      code: "success",
+    res.status(200).json({
+      code: 200,
       message: "Đã xoá nhóm quyền thành công!"
     });
   } catch (error) {
     console.error("Role delete error:", error);
-    res.json({
-      code: "error",
+    res.status(500).json({
+      code: 500,
       message: "Id không tồn tại hoặc lỗi Server!",
     });
   }

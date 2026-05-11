@@ -11,8 +11,7 @@ export const index = async (req: Request, res: Response) => {
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("banner-view");
     
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem banner!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem banner!" });
     }
 
     // Search by title
@@ -39,15 +38,16 @@ export const index = async (req: Request, res: Response) => {
     // Filter Status (for UI)
     const filterStatus = filterStatusHelper(req.query);
 
-    res.json({ 
-      code: "success", 
-      banners,
+    res.status(200).json({ 
+      code: 200,
+      message: "Get banners successfully",
+      data: banners,
       pagination: objectPagination,
       filterStatus: filterStatus
     });
   } catch (error) {
     console.error("Banner index error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -58,21 +58,19 @@ export const detail = async (req: Request, res: Response) => {
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("banner-view");
     
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xem banner!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xem banner!" });
     }
 
     const banner = await bannerService.findById(req.params.id as string);
 
     if (!banner) {
-      res.json({ code: "error", message: "Banner không tồn tại!" });
-      return;
+      return res.status(404).json({ code: 404, message: "Banner không tồn tại!" });
     }
 
-    res.json({ code: "success", banner });
+    res.status(200).json({ code: 200, message: "Get banner successfully", data: banner });
   } catch (error) {
     console.error("Banner detail error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -83,8 +81,7 @@ export const createPost = async (req: Request, res: Response) => {
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("banner-create");
     
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền tạo banner!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền tạo banner!" });
     }
 
     // Auto-assign order if not provided
@@ -101,10 +98,10 @@ export const createPost = async (req: Request, res: Response) => {
 
     await bannerService.create(req.body);
 
-    res.json({ code: "success", message: "Tạo banner thành công!" });
+    res.status(201).json({ code: 201, message: "Tạo banner thành công!" });
   } catch (error: any) {
     console.error("Banner create error:", error);
-    res.json({ code: "error", message: error.message || "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: error.message || "Lỗi Server!" });
   }
 };
 
@@ -115,8 +112,7 @@ export const editPatch = async (req: Request, res: Response) => {
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("banner-edit");
     
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền sửa banner!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền sửa banner!" });
     }
 
     // Set updateBy field
@@ -126,10 +122,10 @@ export const editPatch = async (req: Request, res: Response) => {
 
     await bannerService.update(req.params.id as string, req.body);
 
-    res.json({ code: "success", message: "Cập nhật banner thành công!" });
+    res.status(200).json({ code: 200, message: "Cập nhật banner thành công!" });
   } catch (error: any) {
     console.error("Banner edit error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -140,8 +136,7 @@ export const bannerDelete = async (req: Request, res: Response) => {
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("banner-delete");
     
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền xóa banner!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền xóa banner!" });
     }
 
     const updateData: any = {
@@ -155,10 +150,10 @@ export const bannerDelete = async (req: Request, res: Response) => {
 
     await bannerService.delete(req.params.id as string, updateData);
 
-    res.json({ code: "success", message: "Xóa banner thành công!" });
+    res.status(200).json({ code: 200, message: "Xóa banner thành công!" });
   } catch (error) {
     console.error("Banner delete error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -169,8 +164,7 @@ export const changeStatus = async (req: Request, res: Response) => {
     const hasPermission = reqAuth.permissions?.includes("*") || reqAuth.permissions?.includes("banner-edit");
     
     if (reqAuth.permissions && !hasPermission) {
-      res.json({ code: "error", message: "Không có quyền sửa banner!" });
-      return;
+      return res.status(403).json({ code: 403, message: "Không có quyền sửa banner!" });
     }
 
     const { status } = req.body;
@@ -182,10 +176,10 @@ export const changeStatus = async (req: Request, res: Response) => {
 
     await bannerService.update(req.params.id as string, updateData);
 
-    res.json({ code: "success", message: "Cập nhật trạng thái thành công!" });
+    res.status(200).json({ code: 200, message: "Cập nhật trạng thái thành công!" });
   } catch (error) {
     console.error("Banner change status error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -193,10 +187,10 @@ export const changeStatus = async (req: Request, res: Response) => {
 export const incrementView = async (req: Request, res: Response) => {
   try {
     await bannerService.incrementStats(req.params.id as string, 'view_count');
-    res.json({ code: "success" });
+    res.status(200).json({ code: 200, message: "Increment view successfully" });
   } catch (error) {
     console.error("Banner increment view error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
 
@@ -204,9 +198,9 @@ export const incrementView = async (req: Request, res: Response) => {
 export const incrementClick = async (req: Request, res: Response) => {
   try {
     await bannerService.incrementStats(req.params.id as string, 'click_count');
-    res.json({ code: "success" });
+    res.status(200).json({ code: 200, message: "Increment click successfully" });
   } catch (error) {
     console.error("Banner increment click error:", error);
-    res.json({ code: "error", message: "Lỗi Server!" });
+    res.status(500).json({ code: 500, message: "Lỗi Server!" });
   }
 };
