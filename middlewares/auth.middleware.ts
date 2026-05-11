@@ -36,13 +36,13 @@ export const verifyToken = async (req: AccountRequest, res: Response, next: Next
     }
 
     let permissions: string[] = [];
-    
+
     // Get role and permissions
     const role = await Role.findOne({ _id: existAccount.role_id, deleted: false });
-    
+
     if (role) {
       (existAccount as any).roleName = role.name;
-      
+
       // Admin role has all permissions
       if (role.name === "Admin" || role.name === "Super Admin") {
         permissions = ["*"]; // Wildcard for all permissions
@@ -50,9 +50,10 @@ export const verifyToken = async (req: AccountRequest, res: Response, next: Next
         permissions = role.permissions || [];
       }
     }
-    
+
     // Override for specific super admin email (Boss)
-    if (existAccount.email === "tuepham634@gmail.com") {
+    // if (existAccount.email === "tuepham634@gmail.com") {
+    if (existAccount.email === "snow2809@gmail.com") {
       (existAccount as any).roleName = "Super Admin (Boss)";
       permissions = ["*"];
     }
