@@ -45,7 +45,13 @@ export const detail = async (req: Request, res: Response) => {
     await articleService.incrementView(article._id.toString());
 
     // Get related articles
-    const relatedArticles = await articleService.getRelated(article._id.toString(), (article.category_id || "").toString(), 4);
+    let categoryId = "";
+    if (article.category_id) {
+      categoryId = (article.category_id as any)._id 
+        ? (article.category_id as any)._id.toString() 
+        : article.category_id.toString();
+    }
+    const relatedArticles = await articleService.getRelated(article._id.toString(), categoryId, 4);
 
     res.json({ 
       code: "success", 

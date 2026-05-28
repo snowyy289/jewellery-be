@@ -1,3 +1,4 @@
+import 'dotenv/config'; // Must be first
 import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -5,6 +6,8 @@ import morgan from 'morgan';
 import adminRoutes from './routers/admin/index.route';
 import clientRoutes from './routers/client/index.route';
 import * as database from './config/database';
+import { Server } from 'socket.io';
+import { chatSocket } from './sockets/chat.socket';
 
 // 1. Cấu hình lấy dữ liệu từ file .env
 dotenv.config();
@@ -15,7 +18,16 @@ const PORT = process.env.PORT || 4000;
 // 2. Cài đặt các phần mềm trung gian (Middleware)
 app.use(express.json({ limit: '50mb' })); // Tăng giới hạn JSON payload
 app.use(express.urlencoded({ extended: true, limit: '50mb' })); // Tăng giới hạn form data
-app.use(cors());         // Cho phép Frontend truy cập vào Backend
+app.use(cors({
+  origin: [
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'https://evil-radios-stick.loca.lt',
+    process.env.FRONTEND_URL || '',
+    process.env.LOCALTUNNEL_URL || ''
+  ].filter(Boolean) as string[],
+  credentials: true
+})); // Cho phép Frontend truy cập vào Backend
 app.use(morgan('dev'));  // Ghi nhật ký các yêu cầu gửi đến Server
 
 // 3. Routes
@@ -39,10 +51,26 @@ database.connect();
 
 // 6. Khởi động Server
 const server = app.listen(PORT, () => {
-    console.log(`Server đang chạy tại: http://localhost:${PORT}`);
+  console.log(`Server đang chạy tại: http://localhost:${PORT}`);
 });
 
-// 6. Tăng timeout cho các request upload file (5 phút)
+// 7. Khởi tạo Socket.IO
+const io = new Server(server, {
+  cors: {
+    origin: [
+      'http://localhost:3000',
+      'http://localhost:3001',
+      'https://evil-radios-stick.loca.lt',
+      process.env.FRONTEND_URL || '',
+      process.env.LOCALTUNNEL_URL || ''
+    ].filter(Boolean) as string[],
+    methods: ["GET", "POST"],
+    credentials: true
+  }
+});
+chatSocket(io);
+
+// 8. Tăng timeout cho các request upload file (5 phút)
 server.timeout = 300000; // 5 minutes
 server.keepAliveTimeout = 300000;
 server.headersTimeout = 310000;

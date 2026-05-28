@@ -55,12 +55,15 @@ export const articleService = {
    * Get related articles
    */
   getRelated: async (articleId: string, categoryId: string, limit: number = 4) => {
-    return await Article.find({
-      category_id: categoryId,
+    const filter: any = {
       _id: { $ne: articleId },
       deleted: false,
       status: 'published'
-    })
+    };
+    if (categoryId) {
+      filter.category_id = categoryId;
+    }
+    return await Article.find(filter)
       .select('title slug thumbnail description published_at view_count')
       .sort({ published_at: -1 })
       .limit(limit)

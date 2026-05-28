@@ -22,7 +22,12 @@ export const upload = (req: Request, res: Response, next: NextFunction) => {
         
         if (fileArray.length === 1) {
           // Single file in this field (e.g., thumbnail)
-          req.body[fieldname] = fileArray[0].path;
+          // If the field expects an array (like 'images'), keep it as an array
+          if (fieldname === 'images') {
+            req.body[fieldname] = [fileArray[0].path];
+          } else {
+            req.body[fieldname] = fileArray[0].path;
+          }
         } else {
           // Multiple files in this field (e.g., images)
           req.body[fieldname] = fileArray.map(file => file.path);
@@ -30,15 +35,22 @@ export const upload = (req: Request, res: Response, next: NextFunction) => {
       }
     }
 
-    // Clean up: If any field in req.body is still an object (like an empty File object from the frontend),
-    // we remove it so Joi validation (which expects a string) doesn't fail.
     for (const key in req.body) {
       if (req.body[key] && typeof req.body[key] === 'object' && !Array.isArray(req.body[key])) {
         delete req.body[key];
       }
-      // Clean up empty strings for ObjectId fields
-      if (req.body[key] === "" && (key.endsWith('_id') || key === 'category')) {
-        delete req.body[key];
+      
+      // Handle empty strings which cause CastErrors in Mongoose
+      if (req.body[key] === "") {
+        if (
+          key.endsWith('_id') || 
+          key === 'category' ||
+          key.endsWith('_date') ||
+          key.endsWith('_at') ||
+          ['position', 'order', 'price', 'stock', 'discountPercentage'].includes(key)
+        ) {
+          req.body[key] = null;
+        }
       }
     }
 
@@ -55,6 +67,24 @@ export const upload = (req: Request, res: Response, next: NextFunction) => {
         // If parsing fails, keep as is or set to empty array
         req.body.tags = [];
       }
+    }
+
+    // Parse existingImages and merge with new images
+    if (req.body.existingImages && typeof req.body.existingImages === 'string') {
+      try {
+        const existingImages = JSON.parse(req.body.existingImages);
+        req.body.images = [...existingImages, ...(req.body.images || [])];
+        delete req.body.existingImages;
+      } catch (error) {
+        delete req.body.existingImages;
+      }
+    } else if (req.body.existingImages === undefined && !req.body.images) {
+        // If no existing images and no new images are sent, it might mean the user deleted all images.
+        // We should explicitly set images to empty array so mongoose updates it, 
+        // but only if it was actually included in the form (like a hidden field indicating clear).
+        // Since frontend only skips appending it, we can't reliably know if it's an edit without images or a partial update.
+        // For our case, if existingImages wasn't sent, we can assume it's empty if they didn't send images either.
+        // Actually, the safest is to let the controller handle it, but we can set images = [] if we want to clear them.
     }
 
     console.log("Upload middleware - Body after processing:", {

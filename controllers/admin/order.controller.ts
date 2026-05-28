@@ -325,5 +325,48 @@ export const adminOrderController = {
         message: error.message || 'Failed to export orders'
       });
     }
+  },
+
+  /**
+   * Get revenue chart data
+   * GET /admin/orders/revenue/chart
+   */
+  getRevenueChart: async (req: Request, res: Response) => {
+    try {
+      const { from_date, to_date, group_by } = req.query;
+
+      let startDate: Date | undefined;
+      let endDate: Date | undefined;
+
+      if (from_date) {
+        startDate = new Date(from_date as string);
+      } else {
+        // Default to last 30 days
+        startDate = new Date();
+        startDate.setDate(startDate.getDate() - 30);
+      }
+      
+      if (to_date) {
+        endDate = new Date(to_date as string);
+      } else {
+        endDate = new Date();
+      }
+
+      const groupBy = (group_by as 'day' | 'month' | 'year') || 'day';
+
+      const data = await orderService.getRevenueChartData(startDate, endDate, groupBy);
+
+      res.status(200).json({
+        code: 200,
+        message: 'Get revenue chart data successfully',
+        data
+      });
+    } catch (error: any) {
+      console.error('Get revenue chart data error:', error);
+      res.status(400).json({
+        code: 400,
+        message: error.message || 'Failed to get revenue chart data'
+      });
+    }
   }
 };

@@ -10,6 +10,7 @@ const validate = (schema: any) => {
   return (req: any, res: any, next: any) => {
     const { error } = schema.validate(req.body);
     if (error) {
+      console.error('[BE VALIDATION ERROR]:', error.details[0].message, req.body);
       return res.status(400).json({
         success: false,
         message: error.details[0].message

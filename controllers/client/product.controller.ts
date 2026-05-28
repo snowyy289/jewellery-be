@@ -1,20 +1,46 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import { searchHelper } from "../../helpers/search.helper";
 import { paginationHelper } from "../../helpers/pagination.helper";
 import { ProductService } from "../../services/client/product.service";
+import Category from "../../models/category.model";
 
 // [GET] /client/products
 export const index = async (req: Request, res: Response) => {
   try {
-    const reqAny = req as any;
+    const query = { ...req.query } as any;
+    
     // Search
-    const searchObject = searchHelper(reqAny.query);
+    const searchObject = searchHelper(query);
     if (searchObject.regex) {
-      reqAny.query.title = searchObject.regex;
+      query.title = searchObject.regex;
+    }
+
+    // Category filter by title or slug
+    if (query.category) {
+      const category = await Category.findOne({
+        $or: [
+          { slug: query.category },
+          { title: query.category },
+          { _id: mongoose.Types.ObjectId.isValid(query.category) ? query.category : null }
+        ],
+        deleted: false
+      });
+      
+      if (category) {
+        query.category = category.id;
+      } else {
+        // If category not found, return empty result
+        return res.json({ 
+          code: "success", 
+          products: [],
+          pagination: { currentPage: 1, limitItems: 12, skip: 0, totalPage: 0 }
+        });
+      }
     }
 
     // Pagination
-    const countProducts = await ProductService.count(reqAny.query);
+    const countProducts = await ProductService.count(query);
     let objectPagination = paginationHelper(
       {
         currentPage: 1,
@@ -22,11 +48,11 @@ export const index = async (req: Request, res: Response) => {
         skip: 0,
         totalPage: 0
       },
-      reqAny.query,
+      query,
       countProducts
     );
 
-    const products = await ProductService.findAll(reqAny.query, objectPagination);
+    const products = await ProductService.findAll(query, objectPagination);
 
     res.json({ 
       code: "success", 

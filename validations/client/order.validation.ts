@@ -12,20 +12,20 @@ export const orderValidation = {
         'string.pattern.base': 'Phone number must be 10-11 digits',
         'any.required': 'Phone number is required'
       }),
-      email: Joi.string().email().optional().messages({
+      email: Joi.string().email().optional().allow('').messages({
         'string.email': 'Invalid email format'
       }),
       address_line: Joi.string().required().messages({
         'string.empty': 'Address is required',
         'any.required': 'Address is required'
       }),
-      ward: Joi.string().optional(),
-      district: Joi.string().optional(),
+      ward: Joi.string().optional().allow(''),
+      district: Joi.string().optional().allow(''),
       province: Joi.string().required().messages({
         'string.empty': 'Province is required',
         'any.required': 'Province is required'
       }),
-      postal_code: Joi.string().optional()
+      postal_code: Joi.string().optional().allow('')
     }).required(),
     payment_method: Joi.string().valid('cod', 'vnpay', 'momo', 'zalopay').required().messages({
       'any.only': 'Invalid payment method',
@@ -37,11 +37,8 @@ export const orderValidation = {
   }),
 
   cancelOrder: Joi.object({
-    reason: Joi.string().required().min(10).max(500).messages({
-      'string.empty': 'Cancellation reason is required',
-      'string.min': 'Reason must be at least 10 characters',
-      'string.max': 'Reason must not exceed 500 characters',
-      'any.required': 'Cancellation reason is required'
+    reason: Joi.string().optional().allow('').max(500).messages({
+      'string.max': 'Reason must not exceed 500 characters'
     })
   })
 };

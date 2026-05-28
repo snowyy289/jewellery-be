@@ -9,7 +9,7 @@ export const verifyToken = async (req: AccountRequest, res: Response, next: Next
     // Lấy token từ Authorization header (Bearer token)
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      res.json({
+      res.status(401).json({
         code: "error",
         message: "Vui lòng đăng nhập!"
       });
@@ -28,7 +28,7 @@ export const verifyToken = async (req: AccountRequest, res: Response, next: Next
     });
 
     if (!existAccount) {
-      res.json({
+      res.status(401).json({
         code: "error",
         message: "Tài khoản không hợp lệ hoặc đã bị khoá!"
       });
@@ -63,7 +63,7 @@ export const verifyToken = async (req: AccountRequest, res: Response, next: Next
 
     next();
   } catch (error) {
-    res.json({
+    res.status(401).json({
       code: "error",
       message: "Token không hợp lệ hoặc đã hết hạn!"
     });

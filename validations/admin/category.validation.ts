@@ -8,7 +8,7 @@ export const categoryCreatePost = (req: Request, res: Response, next: NextFuncti
       .messages({
         "string.empty": "Tiêu đề danh mục không được để trống",
       }),
-    parent_id: Joi.string().allow(""),
+    parent_id: Joi.string().allow("", null),
     description: Joi.string().allow(""),
     thumbnail: Joi.string().allow(""),
     slug: Joi.string().allow(""),
@@ -30,7 +30,7 @@ export const categoryEditPatch = (req: Request, res: Response, next: NextFunctio
       .messages({
         "string.empty": "Tiêu đề danh mục không được để trống",
       }),
-    parent_id: Joi.string().allow(""),
+    parent_id: Joi.string().allow("", null),
     description: Joi.string().allow(""),
     thumbnail: Joi.string().allow(""),
     slug: Joi.string().allow(""),

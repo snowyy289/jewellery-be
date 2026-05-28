@@ -17,6 +17,7 @@ router.post("/momo/notify", paymentController.momoNotify);
 
 // ZaloPay callbacks (no auth required)
 router.post("/zalopay/callback", paymentController.zalopayCallback);
+router.get("/zalopay/return", paymentController.zalopayReturn);
 
 // Get payment info (authenticated)
 router.get("/:orderCode", authMiddleware, paymentController.getPaymentByOrderCode);

@@ -76,6 +76,10 @@ export class ProductService {
       deleted: false 
     };
     
+    if (query.title) {
+      filter.title = query.title;
+    }
+    
     if (query.category) {
       filter.category_id = query.category;
     }

@@ -11,6 +11,9 @@ router.use(authMiddleware);
 // Get order statistics
 router.get("/statistics", permissionMiddleware("orders_view"), adminOrderController.getOrderStatistics);
 
+// Get revenue chart data
+router.get("/revenue/chart", permissionMiddleware("orders_view"), adminOrderController.getRevenueChart);
+
 // Export orders
 router.get("/export", permissionMiddleware("orders_view"), adminOrderController.exportOrders);
 

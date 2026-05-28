@@ -96,6 +96,10 @@ export const createPost = async (req: Request, res: Response) => {
       req.body.updateBy = reqAuth.account.id;
     }
 
+    if (req.body.parent_id === "") {
+      req.body.parent_id = null;
+    }
+
     await categoryService.create(req.body);
 
     res.status(201).json({ code: 201, message: "Tạo danh mục thành công!" });
@@ -120,6 +124,10 @@ export const editPatch = async (req: Request, res: Response) => {
 
     if (reqAuth.account) {
       req.body.updateBy = reqAuth.account.id;
+    }
+
+    if (req.body.parent_id === "") {
+      req.body.parent_id = null;
     }
 
     await categoryService.update(req.params.id as string, req.body);

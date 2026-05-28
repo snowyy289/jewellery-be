@@ -167,10 +167,11 @@ export const editPatch = async (req: Request, res: Response) => {
     res.json({ code: "success", message: "Cập nhật bài viết thành công!" });
   } catch (error: any) {
     console.error("Article edit error:", error);
+    require('fs').appendFileSync('error.log', JSON.stringify({ message: error.message, stack: error.stack, code: error.code }) + '\n');
     if (error.code === 11000) {
       res.json({ code: "error", message: "Slug đã tồn tại!" });
     } else {
-      res.json({ code: "error", message: "Lỗi Server!" });
+      res.json({ code: "error", message: "Lỗi Server: " + error.message });
     }
   }
 };

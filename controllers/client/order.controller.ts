@@ -6,7 +6,7 @@ export const orderController = {
   checkout: async (req: Request, res: Response) => {
     try {
       const { shipping_address, payment_method, customer_note } = req.body;
-      const userId = (req as any).user?.id;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id;
 
       if (!userId) {
         return res.status(401).json({
@@ -28,6 +28,7 @@ export const orderController = {
         data: order
       });
     } catch (error: any) {
+      console.error('[BE ORDER CHECKOUT ERROR]:', error);
       res.status(400).json({
         success: false,
         message: error.message
@@ -38,7 +39,7 @@ export const orderController = {
   // Get user orders
   getUserOrders: async (req: Request, res: Response) => {
     try {
-      const userId = (req as any).user?.id;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id;
       const page = parseInt(req.query.page as string) || 1;
       const limit = parseInt(req.query.limit as string) || 10;
 
@@ -68,7 +69,7 @@ export const orderController = {
   getOrderDetails: async (req: Request, res: Response) => {
     try {
       const { order_code } = req.params;
-      const userId = (req as any).user?.id;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id;
 
       if (!userId) {
         return res.status(401).json({
@@ -97,7 +98,7 @@ export const orderController = {
     try {
       const { order_code } = req.params;
       const { reason } = req.body;
-      const userId = (req as any).user?.id;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id;
 
       if (!userId) {
         return res.status(401).json({

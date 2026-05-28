@@ -150,11 +150,6 @@ const schema = new mongoose.Schema(
     cancellation_reason: String,
     
     // Stock Management
-    stock_export_id: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'StockExport',
-      default: null
-    },
     stock_reserved: {
       type: Boolean,
       default: false

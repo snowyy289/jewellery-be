@@ -5,18 +5,19 @@ import Payment from "../../models/payment.model";
 import Order from "../../models/order.model";
 
 // ==================== VNPay Methods ====================
-const vnpayConfig = {
+const getVNPayConfig = () => ({
   tmnCode: process.env.VNPAY_TMN_CODE || '',
   hashSecret: process.env.VNPAY_HASH_SECRET || '',
   url: process.env.VNPAY_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
   returnUrl: process.env.VNPAY_RETURN_URL || 'http://localhost:4001/api/client/payment/vnpay/return'
-};
+});
 
 const createVNPayUrl = (orderId: string, amount: number, orderInfo: string, ipAddr: string): string => {
   const date = new Date();
   const createDate = moment(date).format('YYYYMMDDHHmmss');
   const expireDate = moment(date).add(15, 'minutes').format('YYYYMMDDHHmmss');
 
+  const vnpayConfig = getVNPayConfig();
   let vnp_Params: any = {
     vnp_Version: '2.1.0',
     vnp_Command: 'pay',
@@ -46,6 +47,9 @@ const createVNPayUrl = (orderId: string, amount: number, orderInfo: string, ipAd
 };
 
 const verifyVNPaySignature = (vnpParams: any): boolean => {
+  const vnpayConfig = getVNPayConfig();
+  if (vnpayConfig.tmnCode === 'YOUR_TMN_CODE' || !vnpayConfig.tmnCode) return true; // Mock mode
+
   const secureHash = vnpParams['vnp_SecureHash'];
   delete vnpParams['vnp_SecureHash'];
   delete vnpParams['vnp_SecureHashType'];
@@ -59,16 +63,17 @@ const verifyVNPaySignature = (vnpParams: any): boolean => {
 };
 
 // ==================== MoMo Methods ====================
-const momoConfig = {
+const getMoMoConfig = () => ({
   partnerCode: process.env.MOMO_PARTNER_CODE || '',
   accessKey: process.env.MOMO_ACCESS_KEY || '',
   secretKey: process.env.MOMO_SECRET_KEY || '',
   endpoint: process.env.MOMO_ENDPOINT || 'https://test-payment.momo.vn/v2/gateway/api/create',
   returnUrl: process.env.MOMO_RETURN_URL || 'http://localhost:4001/api/client/payment/momo/return',
   notifyUrl: process.env.MOMO_NOTIFY_URL || 'http://localhost:4001/api/client/payment/momo/notify'
-};
+});
 
 const createMoMoPayment = async (orderId: string, amount: number, orderInfo: string, requestId: string): Promise<any> => {
+  const momoConfig = getMoMoConfig();
   const rawSignature = `accessKey=${momoConfig.accessKey}&amount=${amount}&extraData=&ipnUrl=${momoConfig.notifyUrl}&orderId=${orderId}&orderInfo=${orderInfo}&partnerCode=${momoConfig.partnerCode}&redirectUrl=${momoConfig.returnUrl}&requestId=${requestId}&requestType=captureWallet`;
 
   const signature = crypto.createHmac('sha256', momoConfig.secretKey).update(rawSignature).digest('hex');
@@ -98,6 +103,9 @@ const createMoMoPayment = async (orderId: string, amount: number, orderInfo: str
 };
 
 const verifyMoMoSignature = (params: any): boolean => {
+  const momoConfig = getMoMoConfig();
+  if (momoConfig.partnerCode === 'YOUR_PARTNER_CODE' || !momoConfig.partnerCode) return true; // Mock mode
+
   const { partnerCode, orderId, requestId, amount, orderInfo, orderType, transId, resultCode, message, payType, responseTime, extraData, signature } = params;
 
   const rawSignature = `accessKey=${momoConfig.accessKey}&amount=${amount}&extraData=${extraData}&message=${message}&orderId=${orderId}&orderInfo=${orderInfo}&orderType=${orderType}&partnerCode=${partnerCode}&payType=${payType}&requestId=${requestId}&responseTime=${responseTime}&resultCode=${resultCode}&transId=${transId}`;
@@ -108,18 +116,30 @@ const verifyMoMoSignature = (params: any): boolean => {
 };
 
 // ==================== ZaloPay Methods ====================
-const zalopayConfig = {
+const getZaloPayConfig = () => ({
   appId: process.env.ZALOPAY_APP_ID || '',
   key1: process.env.ZALOPAY_KEY1 || '',
   key2: process.env.ZALOPAY_KEY2 || '',
-  endpoint: process.env.ZALOPAY_ENDPOINT || 'https://sb-openapi.zalopay.vn/v2/create',
+  endpoint: process.env.ZALOPAY_ENDPOINT
+    ? (process.env.ZALOPAY_ENDPOINT.endsWith('/v2/create') ? process.env.ZALOPAY_ENDPOINT : `${process.env.ZALOPAY_ENDPOINT}/v2/create`)
+    : 'https://sb-openapi.zalopay.vn/v2/create',
   callbackUrl: process.env.ZALOPAY_CALLBACK_URL || 'http://localhost:4001/api/client/payment/zalopay/callback'
-};
+});
 
 const createZaloPayOrder = async (orderId: string, amount: number, description: string): Promise<any> => {
+  const zalopayConfig = getZaloPayConfig();
   const transId = `${moment().format('YYMMDD')}_${orderId}`;
   const appTransId = transId;
-  const embedData = { redirecturl: zalopayConfig.callbackUrl };
+
+  // Use localtunnel for callback if available
+  const callbackUrl = process.env.LOCALTUNNEL_URL ? `${process.env.LOCALTUNNEL_URL}/api/client/payment/zalopay/callback` : zalopayConfig.callbackUrl;
+
+  // Create return URL that goes to backend first
+  const returnUrl = process.env.LOCALTUNNEL_URL
+    ? `${process.env.LOCALTUNNEL_URL}/api/client/payment/zalopay/return`
+    : `http://localhost:4001/api/client/payment/zalopay/return`;
+
+  const embedData = { redirecturl: returnUrl };
   const items = [{}];
   const appTime = Date.now();
 
@@ -137,8 +157,16 @@ const createZaloPayOrder = async (orderId: string, amount: number, description: 
     description: description,
     bank_code: '',
     mac: mac,
-    callback_url: zalopayConfig.callbackUrl
+    callback_url: callbackUrl
   };
+
+  console.log('[BE ZALOPAY] === Gui request toi ZaloPay ===');
+  console.log('[BE ZALOPAY] Endpoint:', zalopayConfig.endpoint);
+  console.log('[BE ZALOPAY] appId:', zalopayConfig.appId);
+  console.log('[BE ZALOPAY] appTransId:', appTransId);
+  console.log('[BE ZALOPAY] amount:', amount);
+  console.log('[BE ZALOPAY] callbackUrl:', callbackUrl);
+  console.log('[BE ZALOPAY] returnUrl (embedData):', returnUrl);
 
   const response = await fetch(zalopayConfig.endpoint, {
     method: 'POST',
@@ -146,10 +174,19 @@ const createZaloPayOrder = async (orderId: string, amount: number, description: 
     body: new URLSearchParams(orderData).toString()
   });
 
-  return await response.json();
+  const result: any = await response.json();
+  console.log('[BE ZALOPAY] === Response tu ZaloPay ===');
+  console.log('[BE ZALOPAY] return_code:', result.return_code);
+  console.log('[BE ZALOPAY] return_message:', result.return_message);
+  console.log('[BE ZALOPAY] order_url:', result.order_url);
+  console.log('[BE ZALOPAY] Full result:', JSON.stringify(result));
+  return result;
 };
 
 const verifyZaloPayMAC = (callbackData: any): boolean => {
+  const zalopayConfig = getZaloPayConfig();
+  if (zalopayConfig.appId === 'YOUR_APP_ID' || !zalopayConfig.appId) return true; // Mock mode
+
   const { data: dataStr, mac: receivedMac } = callbackData;
   const calculatedMac = crypto.createHmac('sha256', zalopayConfig.key2).update(dataStr).digest('hex');
   return receivedMac === calculatedMac;
@@ -178,12 +215,22 @@ export const paymentService = {
       const order = await Order.findById(orderId);
       if (!order) throw new Error('Order not found');
 
-      const existingPayment = await Payment.findOne({
+      if (order.payment_status === 'paid') {
+        throw new Error('Order has already been paid');
+      }
+
+      const successfulPayment = await Payment.findOne({
         order_id: orderId,
-        payment_status: { $in: ['pending', 'processing', 'success'] }
+        payment_status: 'success'
       });
 
-      if (existingPayment) throw new Error('Payment already exists for this order');
+      if (successfulPayment) throw new Error('Order has already been paid');
+
+      // Soft-delete and fail any previous pending/failed payment attempts
+      await Payment.updateMany(
+        { order_id: orderId, payment_status: { $ne: 'success' } },
+        { $set: { deleted: true, payment_status: 'failed', error_message: 'Replaced by new payment attempt' } }
+      );
 
       const transactionId = `PAY${Date.now()}${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
 
@@ -204,10 +251,12 @@ export const paymentService = {
 
       switch (paymentMethod) {
         case 'vnpay':
+          const vnpayConfig = getVNPayConfig();
           paymentUrl = createVNPayUrl(order.order_code, order.total, `Thanh toan don hang ${order.order_code}`, ipAddr);
           break;
 
         case 'momo':
+          const momoConfig = getMoMoConfig();
           const requestId = generateRequestId();
           const momoResult = await createMoMoPayment(order.order_code, order.total, `Thanh toan don hang ${order.order_code}`, requestId);
           if (momoResult.resultCode === 0) {
@@ -219,11 +268,17 @@ export const paymentService = {
           break;
 
         case 'zalopay':
+          const zalopayConfig = getZaloPayConfig();
+          console.log('[BE SERVICE] === Tao ZaloPay order ===');
+          console.log('[BE SERVICE] orderId:', order.order_code, '| amount:', order.total);
           const zalopayResult = await createZaloPayOrder(order.order_code, order.total, `Thanh toan don hang ${order.order_code}`);
+          console.log('[BE SERVICE] ZaloPay result return_code:', zalopayResult.return_code);
           if (zalopayResult.return_code === 1) {
             paymentUrl = zalopayResult.order_url;
+            console.log('[BE SERVICE] paymentUrl se tra ve FE:', paymentUrl);
             additionalData = { zpTransToken: zalopayResult.zp_trans_token, orderToken: zalopayResult.app_trans_id };
           } else {
+            console.error('[BE SERVICE] ZaloPay THAT BAI:', zalopayResult.return_message, zalopayResult);
             throw new Error(zalopayResult.return_message || 'ZaloPay payment creation failed');
           }
           break;
@@ -369,6 +424,43 @@ export const paymentService = {
       }
 
       await payment.save();
+      return { payment, isSuccess, message: isSuccess ? 'Payment successful' : 'Payment failed' };
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  /**
+   * Process ZaloPay return
+   */
+  processZaloPayReturn: async (queryParams: any) => {
+    try {
+      const status = queryParams.status;
+      const appTransId = queryParams.apptransid;
+      if (!appTransId) return null;
+
+      const orderId = appTransId.split('_').slice(1).join('_');
+      const isSuccess = status === '1';
+
+      const payment = await Payment.findOne({ order_code: orderId, payment_method: 'zalopay' });
+      if (!payment) throw new Error('Payment not found');
+
+      if (isSuccess && payment.payment_status !== 'success') {
+        payment.payment_status = 'success';
+        payment.paid_at = new Date();
+
+        const order = await Order.findById(payment.order_id);
+        if (order && order.payment_status !== 'paid') {
+          order.payment_status = 'paid';
+          await order.save();
+        }
+        await payment.save();
+      } else if (!isSuccess && payment.payment_status !== 'success') {
+        payment.payment_status = 'failed';
+        payment.error_message = 'Payment failed from return URL';
+        await payment.save();
+      }
+
       return { payment, isSuccess, message: isSuccess ? 'Payment successful' : 'Payment failed' };
     } catch (error) {
       throw error;

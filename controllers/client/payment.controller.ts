@@ -9,17 +9,20 @@ export const paymentController = {
   createPayment: async (req: Request, res: Response) => {
     try {
       const { order_id, payment_method } = req.body;
+      console.log('[BE CONTROLLER] === Create Payment Request ===');
+      console.log('[BE CONTROLLER] Body:', req.body);
       const ipAddr = req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || '127.0.0.1';
 
       const result = await paymentService.createPayment(order_id, payment_method, ipAddr);
 
+      console.log('[BE CONTROLLER] Create Payment Success, Result:', JSON.stringify(result));
       res.status(200).json({
         code: 200,
         message: 'Payment created successfully',
         data: result
       });
     } catch (error: any) {
-      console.error('Create payment error:', error);
+      console.error('[BE CONTROLLER] Create payment error:', error);
       res.status(400).json({
         code: 400,
         message: error.message || 'Failed to create payment'
@@ -133,6 +136,36 @@ export const paymentController = {
         return_code: -1,
         return_message: error.message || 'Failed'
       });
+    }
+  },
+
+  /**
+   * ZaloPay return URL handler
+   * GET /client/payment/zalopay/return
+   */
+  zalopayReturn: async (req: Request, res: Response) => {
+    try {
+      const queryParams = req.query;
+      const status = queryParams.status as string;
+      const appTransId = queryParams.apptransid as string;
+
+      let orderCode = '';
+      if (appTransId) {
+        orderCode = appTransId.split('_').slice(1).join('_');
+      }
+
+      if (status == '1') {
+        await paymentService.processZaloPayReturn(queryParams);
+        const redirectUrl = `${process.env.FRONTEND_URL}/payment/success?order=${orderCode}`;
+        res.redirect(redirectUrl);
+      } else {
+        const redirectUrl = `${process.env.FRONTEND_URL}/orders/${orderCode}?payment=failed`;
+        res.redirect(redirectUrl);
+      }
+    } catch (error: any) {
+      console.error('ZaloPay return error:', error);
+      const redirectUrl = `${process.env.FRONTEND_URL}/payment/error?message=${encodeURIComponent(error.message)}`;
+      res.redirect(redirectUrl);
     }
   },
 

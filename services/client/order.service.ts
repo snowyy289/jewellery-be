@@ -1,6 +1,8 @@
 import Order from "../../models/order.model";
 import Cart from "../../models/cart.model";
 import Product from "../../models/product.model";
+import Voucher from "../../models/voucher.model";
+import Notification from "../../models/notification.model";
 import { cartService } from "./cart.service";
 
 export const orderService = {
@@ -59,6 +61,15 @@ export const orderService = {
       if (!cart || cart.items.length === 0) {
         throw new Error('Cart is empty');
       }
+
+      // Filter only selected items
+      const selectedItems = cart.items.filter((item: any) => item.selected !== false);
+      if (selectedItems.length === 0) {
+        throw new Error('No items selected for checkout');
+      }
+
+      // Temporarily swap cart.items with selectedItems so validateStock and calculations only apply to selected items
+      cart.items = selectedItems as any;
 
       // Validate stock availability
       const validation = await cartService.validateStock(cart._id.toString());
@@ -122,8 +133,24 @@ export const orderService = {
       // Reserve stock
       await orderService.reserveStock(order._id.toString());
 
-      // Clear cart after successful order
-      await cartService.clearCart(cart._id.toString());
+      // Increment voucher used_count if a voucher was applied
+      if (cart.voucher_code) {
+        await Voucher.updateOne(
+          { code: cart.voucher_code },
+          { $inc: { used_count: 1 } }
+        );
+      }
+
+      // Remove only selected items after successful order
+      await cartService.removeSelectedItems(cart._id.toString());
+
+      // Create notification for admin
+      await Notification.create({
+        title: 'Đơn hàng mới',
+        message: `Khách hàng ${shippingAddress.full_name} vừa đặt đơn hàng ${order_code} trị giá ${total.toLocaleString('vi-VN')}đ`,
+        type: 'order',
+        link: `/admin/orders/${order._id}`
+      });
 
       return await Order.findById(order._id).populate('items.product_id');
     } catch (error) {
@@ -276,8 +303,34 @@ export const orderService = {
       } as any);
 
       // Handle special status changes
+      if (status === 'confirmed') {
+        try {
+          const populatedOrder = await Order.findById(orderId).populate('items.product_id');
+          const { shippingService } = require('../admin/shipping.service');
+          const deliveryOrder = await shippingService.createDeliveryOrder(populatedOrder);
+          order.tracking_number = deliveryOrder.trackingNumber;
+          order.status_history.push({
+            status: 'confirmed',
+            note: `Tạo đơn vận chuyển thành công. Mã vận đơn: ${deliveryOrder.trackingNumber}`,
+            changed_by: adminId as any,
+            changed_at: new Date()
+          } as any);
+        } catch (shippingError: any) {
+          console.error('[ShippingIntegration] Failed to create shipping order:', shippingError);
+          throw new Error(`Lỗi kết nối đơn vị vận chuyển: ${shippingError.message}`);
+        }
+      }
+
       if (status === 'delivered') {
         order.delivered_at = new Date();
+        order.payment_status = 'paid';
+
+        // Increment sold count for products
+        for (const item of order.items) {
+          await Product.findByIdAndUpdate(item.product_id, {
+            $inc: { sold: item.quantity }
+          });
+        }
       }
 
       if (status === 'cancelled' && !order.stock_released) {
@@ -302,21 +355,22 @@ export const orderService = {
       }
 
       // Verify ownership
-      if (order.user_id.toString() !== userId) {
+      if (order.user_id.toString() !== userId.toString()) {
         throw new Error('Unauthorized');
       }
 
-      // Check if order can be cancelled
-      if (!['pending', 'confirmed'].includes(order.status)) {
+      // Check if order can be cancelled (before shipping)
+      if (!['pending', 'confirmed', 'processing'].includes(order.status)) {
         throw new Error(`Cannot cancel order with status: ${order.status}`);
       }
 
       // Update status
+      const cancellationReason = reason || 'Khách hàng yêu cầu hủy';
       order.status = 'cancelled';
-      order.cancellation_reason = reason;
+      order.cancellation_reason = cancellationReason;
       order.status_history.push({
         status: 'cancelled',
-        note: `Cancelled by customer: ${reason}`,
+        note: `Cancelled by customer: ${cancellationReason}`,
         changed_by: userId as any,
         changed_at: new Date()
       } as any);
@@ -328,6 +382,14 @@ export const orderService = {
 
       order.updateBy = userId as any;
       await order.save();
+
+      // Create notification for admin
+      await Notification.create({
+        title: 'Đơn hàng bị hủy',
+        message: `Đơn hàng ${order.order_code} vừa bị hủy bởi khách hàng. Lý do: ${cancellationReason}`,
+        type: 'order',
+        link: `/admin/orders/${order._id}`
+      });
 
       return await Order.findById(orderId).populate('items.product_id');
     } catch (error) {
@@ -350,7 +412,9 @@ export const orderService = {
           $group: {
             _id: null,
             total_orders: { $sum: 1 },
-            total_revenue: { $sum: '$total' },
+            total_revenue: {
+              $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, '$total', 0] }
+            },
             average_order_value: { $avg: '$total' },
             pending_orders: {
               $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] }
@@ -385,6 +449,47 @@ export const orderService = {
         delivered_orders: 0,
         cancelled_orders: 0
       };
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  // Get revenue chart data
+  getRevenueChartData: async (startDate: Date, endDate: Date, groupBy: 'day' | 'month' | 'year' = 'day') => {
+    try {
+      const matchQuery: any = { 
+        deleted: false,
+        status: 'delivered' 
+      };
+      
+      if (startDate && endDate) {
+        matchQuery.createdAt = { $gte: startDate, $lte: endDate };
+      }
+
+      let dateStringFormat = '%Y-%m-%d';
+      if (groupBy === 'month') {
+        dateStringFormat = '%Y-%m';
+      } else if (groupBy === 'year') {
+        dateStringFormat = '%Y';
+      }
+
+      const chartData = await Order.aggregate([
+        { $match: matchQuery },
+        {
+          $group: {
+            _id: { $dateToString: { format: dateStringFormat, date: '$createdAt', timezone: '+07:00' } },
+            revenue: { $sum: '$total' },
+            orders: { $sum: 1 }
+          }
+        },
+        { $sort: { _id: 1 } }
+      ]);
+
+      return chartData.map(item => ({
+        date: item._id,
+        revenue: item.revenue,
+        orders: item.orders
+      }));
     } catch (error) {
       throw error;
     }

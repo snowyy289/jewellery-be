@@ -19,7 +19,7 @@ export const cartController = {
   // Get cart
   getCart: async (req: Request, res: Response) => {
     try {
-      const userId = (req as any).user?.id || null;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id || null;
       const sessionId = getSessionId(req);
 
       const cart = await cartService.getOrCreateCart(userId, sessionId);
@@ -30,9 +30,11 @@ export const cartController = {
         session_id: sessionId // Return session ID for guest users
       });
     } catch (error: any) {
+      console.error("GET CART ERROR:", error);
       res.status(400).json({
         success: false,
-        message: error.message
+        message: error.message,
+        stack: error.stack
       });
     }
   },
@@ -41,7 +43,7 @@ export const cartController = {
   addToCart: async (req: Request, res: Response) => {
     try {
       const { product_id, quantity } = req.body;
-      const userId = (req as any).user?.id || null;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id || null;
       const sessionId = getSessionId(req);
 
       // Get or create cart
@@ -69,7 +71,7 @@ export const cartController = {
     try {
       const { product_id } = req.params;
       const { quantity } = req.body;
-      const userId = (req as any).user?.id || null;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id || null;
       const sessionId = getSessionId(req);
 
       // Get cart
@@ -96,7 +98,7 @@ export const cartController = {
   removeFromCart: async (req: Request, res: Response) => {
     try {
       const { product_id } = req.params;
-      const userId = (req as any).user?.id || null;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id || null;
       const sessionId = getSessionId(req);
 
       // Get cart
@@ -122,7 +124,7 @@ export const cartController = {
   // Clear cart
   clearCart: async (req: Request, res: Response) => {
     try {
-      const userId = (req as any).user?.id || null;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id || null;
       const sessionId = getSessionId(req);
 
       // Get cart
@@ -144,10 +146,59 @@ export const cartController = {
     }
   },
 
+  // Update item selection
+  updateItemSelection: async (req: Request, res: Response) => {
+    try {
+      const { product_id } = req.params;
+      const { selected } = req.body;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id || null;
+      const sessionId = getSessionId(req);
+
+      const cart = await cartService.getOrCreateCart(userId, sessionId);
+      const productId = Array.isArray(product_id) ? product_id[0] : product_id;
+      
+      const updatedCart = await cartService.updateItemSelection(cart._id.toString(), productId, selected);
+
+      res.status(200).json({
+        success: true,
+        message: 'Item selection updated',
+        data: updatedCart
+      });
+    } catch (error: any) {
+      res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+  },
+
+  // Select all items
+  selectAllItems: async (req: Request, res: Response) => {
+    try {
+      const { selected } = req.body;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id || null;
+      const sessionId = getSessionId(req);
+
+      const cart = await cartService.getOrCreateCart(userId, sessionId);
+      const updatedCart = await cartService.selectAllItems(cart._id.toString(), selected);
+
+      res.status(200).json({
+        success: true,
+        message: 'Cart selection updated',
+        data: updatedCart
+      });
+    } catch (error: any) {
+      res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+  },
+
   // Validate cart stock
   validateStock: async (req: Request, res: Response) => {
     try {
-      const userId = (req as any).user?.id || null;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id || null;
       const sessionId = getSessionId(req);
 
       // Get cart
@@ -172,7 +223,7 @@ export const cartController = {
   mergeCart: async (req: Request, res: Response) => {
     try {
       const { guest_session_id } = req.body;
-      const userId = (req as any).user?.id;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id;
 
       if (!userId) {
         return res.status(401).json({
@@ -188,6 +239,63 @@ export const cartController = {
         success: true,
         message: 'Cart merged successfully',
         data: mergedCart
+      });
+    } catch (error: any) {
+      res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+  },
+
+  // Apply voucher
+  applyVoucher: async (req: Request, res: Response) => {
+    try {
+      const { voucher_code } = req.body;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id;
+
+      if (!userId) {
+        return res.status(401).json({
+          success: false,
+          message: 'User not authenticated'
+        });
+      }
+
+      const cart = await cartService.getOrCreateCart(userId, '');
+      const updatedCart = await cartService.applyVoucher(cart._id.toString(), voucher_code, userId);
+
+      res.status(200).json({
+        success: true,
+        message: 'Voucher applied successfully',
+        data: updatedCart
+      });
+    } catch (error: any) {
+      res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+  },
+
+  // Remove voucher
+  removeVoucher: async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id;
+
+      if (!userId) {
+        return res.status(401).json({
+          success: false,
+          message: 'User not authenticated'
+        });
+      }
+
+      const cart = await cartService.getOrCreateCart(userId, '');
+      const updatedCart = await cartService.removeVoucher(cart._id.toString());
+
+      res.status(200).json({
+        success: true,
+        message: 'Voucher removed successfully',
+        data: updatedCart
       });
     } catch (error: any) {
       res.status(400).json({

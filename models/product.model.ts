@@ -29,6 +29,10 @@ const schema = new mongoose.Schema(
       default: 0,
       min: 0
     },
+    sold: {
+      type: Number,
+      default: 0
+    },
     sku: {
       type: String,
       required: true,

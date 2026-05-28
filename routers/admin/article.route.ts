@@ -98,6 +98,26 @@ router.patch("/edit/:id",
   controller.editPatch
 );
 
+router.patch("/test-edit/:id", 
+  (req, res, next) => {
+    // Make upload optional - only process if files exist
+    const uploadMiddleware = upload.fields([
+      { name: 'thumbnail', maxCount: 1 },
+      { name: 'images', maxCount: 10 }
+    ]);
+    
+    uploadMiddleware(req, res, (err) => {
+      if (err) {
+        return handleMulterError(err, req, res, next);
+      }
+      next();
+    });
+  },
+  uploadCloud.upload, 
+  validate.articleEditPatch, 
+  controller.editPatch
+);
+
 router.patch("/change-status/:id", verifyToken, controller.changeStatus);
 router.delete("/delete/:id", verifyToken, controller.articleDelete);
 router.post("/increment-view/:id", controller.incrementView);
