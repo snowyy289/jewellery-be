@@ -134,10 +134,8 @@ const createZaloPayOrder = async (orderId: string, amount: number, description: 
   // Use localtunnel for callback if available
   const callbackUrl = process.env.LOCALTUNNEL_URL ? `${process.env.LOCALTUNNEL_URL}/api/client/payment/zalopay/callback` : zalopayConfig.callbackUrl;
 
-  // Create return URL that goes to backend first
-  const returnUrl = process.env.LOCALTUNNEL_URL
-    ? `${process.env.LOCALTUNNEL_URL}/api/client/payment/zalopay/return`
-    : `http://localhost:4001/api/client/payment/zalopay/return`;
+  // Create return URL that goes to backend first (browser redirect)
+  const returnUrl = `http://localhost:4000/api/client/payment/zalopay/return`;
 
   const embedData = { redirecturl: returnUrl };
   const items = [{}];
@@ -329,12 +327,20 @@ export const paymentService = {
         const order = await Order.findById(payment.order_id);
         if (order) {
           order.payment_status = 'paid';
-          order.payment_id = vnpParams['vnp_TransactionNo'];
+          order.payment_id = payment._id;
           await order.save();
         }
       } else {
         payment.payment_status = 'failed';
         payment.error_message = 'Payment failed';
+        
+        const order = await Order.findById(payment.order_id);
+        if (order && order.payment_status !== 'paid') {
+          order.payment_status = 'failed';
+          order.status = 'cancelled';
+          order.cancellation_reason = 'Payment failed or cancelled';
+          await order.save();
+        }
       }
 
       await payment.save();
@@ -371,12 +377,20 @@ export const paymentService = {
         const order = await Order.findById(payment.order_id);
         if (order) {
           order.payment_status = 'paid';
-          order.payment_id = momoParams.transId;
+          order.payment_id = payment._id;
           await order.save();
         }
       } else {
         payment.payment_status = 'failed';
         payment.error_message = momoParams.message || 'Payment failed';
+        
+        const order = await Order.findById(payment.order_id);
+        if (order && order.payment_status !== 'paid') {
+          order.payment_status = 'failed';
+          order.status = 'cancelled';
+          order.cancellation_reason = momoParams.message || 'Payment failed or cancelled';
+          await order.save();
+        }
       }
 
       await payment.save();
@@ -415,12 +429,20 @@ export const paymentService = {
         const order = await Order.findById(payment.order_id);
         if (order) {
           order.payment_status = 'paid';
-          order.payment_id = data.zp_trans_id;
+          order.payment_id = payment._id;
           await order.save();
         }
       } else {
         payment.payment_status = 'failed';
         payment.error_message = 'Payment failed';
+        
+        const order = await Order.findById(payment.order_id);
+        if (order && order.payment_status !== 'paid') {
+          order.payment_status = 'failed';
+          order.status = 'cancelled';
+          order.cancellation_reason = 'Payment failed or cancelled';
+          await order.save();
+        }
       }
 
       await payment.save();
@@ -452,6 +474,7 @@ export const paymentService = {
         const order = await Order.findById(payment.order_id);
         if (order && order.payment_status !== 'paid') {
           order.payment_status = 'paid';
+          order.payment_id = payment._id;
           await order.save();
         }
         await payment.save();
@@ -459,6 +482,14 @@ export const paymentService = {
         payment.payment_status = 'failed';
         payment.error_message = 'Payment failed from return URL';
         await payment.save();
+        
+        const order = await Order.findById(payment.order_id);
+        if (order && order.payment_status !== 'paid') {
+          order.payment_status = 'failed';
+          order.status = 'cancelled';
+          order.cancellation_reason = 'Payment failed or cancelled';
+          await order.save();
+        }
       }
 
       return { payment, isSuccess, message: isSuccess ? 'Payment successful' : 'Payment failed' };

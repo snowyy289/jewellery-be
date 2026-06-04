@@ -40,5 +40,13 @@ export const orderValidation = {
     reason: Joi.string().optional().allow('').max(500).messages({
       'string.max': 'Reason must not exceed 500 characters'
     })
+  }),
+
+  returnOrder: Joi.object({
+    reason: Joi.string().required().max(500).messages({
+      'string.empty': 'Return reason is required',
+      'any.required': 'Return reason is required',
+      'string.max': 'Reason must not exceed 500 characters'
+    })
   })
 };

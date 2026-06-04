@@ -21,10 +21,12 @@ const validate = (schema: any) => {
 };
 
 // All order routes require authentication
+router.post('/test', (req, res) => { res.send('TEST OK'); });
 router.post('/checkout', authMiddleware, validate(orderValidation.createOrder), orderController.checkout);
 router.get('/', authMiddleware, orderController.getUserOrders);
 router.get('/:order_code', authMiddleware, orderController.getOrderDetails);
 router.post('/:order_code/cancel', authMiddleware, validate(orderValidation.cancelOrder), orderController.cancelOrder);
+router.post('/:order_code/return', authMiddleware, validate(orderValidation.returnOrder), orderController.requestReturn);
 
 // Public tracking (no auth required)
 router.get('/:order_code/track', orderController.trackOrder);

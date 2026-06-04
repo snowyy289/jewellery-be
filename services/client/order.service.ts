@@ -284,7 +284,10 @@ export const orderService = {
         'confirmed': ['processing', 'cancelled'],
         'processing': ['shipping', 'cancelled'],
         'shipping': ['delivered', 'cancelled'],
-        'delivered': ['refunded'],
+        'delivered': ['refunded', 'return_requested'],
+        'return_requested': ['return_approved', 'delivered'],
+        'return_approved': ['returned', 'cancelled'],
+        'returned': [],
         'cancelled': [],
         'refunded': []
       };
@@ -337,6 +340,11 @@ export const orderService = {
         await orderService.releaseStock(orderId);
       }
 
+      if (status === 'returned' && !order.stock_released) {
+        await orderService.releaseStock(orderId);
+        order.payment_status = 'refunded';
+      }
+
       order.updateBy = adminId as any;
       await order.save();
 
@@ -368,6 +376,9 @@ export const orderService = {
       const cancellationReason = reason || 'Khách hàng yêu cầu hủy';
       order.status = 'cancelled';
       order.cancellation_reason = cancellationReason;
+      if (order.payment_status === 'pending') {
+        order.payment_status = 'failed';
+      }
       order.status_history.push({
         status: 'cancelled',
         note: `Cancelled by customer: ${cancellationReason}`,
@@ -384,9 +395,57 @@ export const orderService = {
       await order.save();
 
       // Create notification for admin
+      // Create notification for admin
       await Notification.create({
         title: 'Đơn hàng bị hủy',
         message: `Đơn hàng ${order.order_code} vừa bị hủy bởi khách hàng. Lý do: ${cancellationReason}`,
+        type: 'order',
+        link: `/admin/orders/${order._id}`
+      });
+
+      return await Order.findById(orderId).populate('items.product_id');
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  // Request return order (by customer)
+  requestReturnOrder: async (orderId: string, userId: string, reason: string) => {
+    try {
+      const order = await Order.findById(orderId);
+      if (!order) {
+        throw new Error('Order not found');
+      }
+
+      // Verify ownership
+      if (order.user_id.toString() !== userId.toString()) {
+        throw new Error('Unauthorized');
+      }
+
+      // Check if order can be returned (must be delivered)
+      if (order.status !== 'delivered') {
+        throw new Error(`Cannot return order with status: ${order.status}`);
+      }
+
+      // Update status
+      const returnReason = reason || 'Khách hàng yêu cầu hoàn trả';
+      order.status = 'return_requested';
+      order.return_reason = returnReason;
+      
+      order.status_history.push({
+        status: 'return_requested',
+        note: `Requested return by customer: ${returnReason}`,
+        changed_by: userId as any,
+        changed_at: new Date()
+      } as any);
+
+      order.updateBy = userId as any;
+      await order.save();
+
+      // Create notification for admin
+      await Notification.create({
+        title: 'Yêu cầu hoàn trả đơn hàng',
+        message: `Đơn hàng ${order.order_code} vừa được yêu cầu hoàn trả. Lý do: ${returnReason}`,
         type: 'order',
         link: `/admin/orders/${order._id}`
       });

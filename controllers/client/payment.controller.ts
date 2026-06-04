@@ -41,7 +41,12 @@ export const paymentController = {
       const result = await paymentService.processVNPayCallback(vnpParams);
 
       // Redirect to order detail page with payment result
-      const redirectUrl = `${process.env.FRONTEND_URL}/orders/${result.payment.order_code}?payment=${result.isSuccess ? 'success' : 'failed'}`;
+      let redirectUrl = '';
+      if (result.isSuccess) {
+        redirectUrl = `${process.env.FRONTEND_URL}/payment/success?order=${result.payment.order_code}`;
+      } else {
+        redirectUrl = `${process.env.FRONTEND_URL}/orders/${result.payment.order_code}?payment=failed`;
+      }
       res.redirect(redirectUrl);
     } catch (error: any) {
       console.error('VNPay return error:', error);
@@ -84,7 +89,12 @@ export const paymentController = {
       const result = await paymentService.processMoMoCallback(momoParams);
 
       // Redirect to order detail page with payment result
-      const redirectUrl = `${process.env.FRONTEND_URL}/orders/${result.payment.order_code}?payment=${result.isSuccess ? 'success' : 'failed'}`;
+      let redirectUrl = '';
+      if (result.isSuccess) {
+        redirectUrl = `${process.env.FRONTEND_URL}/payment/success?order=${result.payment.order_code}`;
+      } else {
+        redirectUrl = `${process.env.FRONTEND_URL}/orders/${result.payment.order_code}?payment=failed`;
+      }
       res.redirect(redirectUrl);
     } catch (error: any) {
       console.error('MoMo return error:', error);

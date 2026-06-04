@@ -159,5 +159,42 @@ export const orderController = {
         message: error.message
       });
     }
+  },
+
+  // Request order return
+  requestReturn: async (req: Request, res: Response) => {
+    try {
+      const { order_code } = req.params;
+      const { reason } = req.body;
+      const userId = (req as any).account?._id || (req as any).account?.id || (req as any).user?.id;
+
+      if (!userId) {
+        return res.status(401).json({
+          success: false,
+          message: 'User not authenticated'
+        });
+      }
+
+      // Get order first to get ID
+      const orderCode = Array.isArray(order_code) ? order_code[0] : order_code;
+      const existingOrder = await orderService.getOrderByCode(orderCode, userId);
+      
+      const order = await orderService.requestReturnOrder(
+        existingOrder._id.toString(),
+        userId,
+        reason
+      );
+
+      res.status(200).json({
+        success: true,
+        message: 'Return requested successfully',
+        data: order
+      });
+    } catch (error: any) {
+      res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
   }
 };

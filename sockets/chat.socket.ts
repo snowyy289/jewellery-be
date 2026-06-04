@@ -1,6 +1,7 @@
 import { Server, Socket } from "socket.io";
 import Conversation from "../models/conversation.model";
 import Message from "../models/message.model";
+import { getAiResponse } from "../services/client/ai.service";
 
 export const chatSocket = (io: Server) => {
   io.on("connection", (socket: Socket) => {
@@ -61,34 +62,36 @@ export const chatSocket = (io: Server) => {
         io.to("admin_room").emit("receive_message", { ...message.toObject(), session_id });
         io.to("admin_room").emit("conversation_updated", conversation);
 
-        // Auto-reply logic: send if this is the first unread message from client
-        if (sender_type === 'client' && conversation.unread_admin === 1) {
-            console.log("Scheduling auto-reply for session:", session_id);
-            setTimeout(async () => {
-              try {
-                // Double check to prevent multiple auto-replies if admin just read it
+        // AI Auto-reply logic
+        if (sender_type === 'client') {
+            console.log("Fetching AI reply for session:", session_id);
+            try {
+              // Fetch history for AI context
+              const history = await Message.find({ conversation_id: conversation._id }).sort({ createdAt: 1 }).lean();
+              
+              const aiReplyText = await getAiResponse(history as any, text);
+              
+              if (aiReplyText) {
                 const checkConv = await Conversation.findById(conversation._id);
-                if (!checkConv || checkConv.unread_admin === 0) return;
+                if (checkConv) {
+                  const autoMsg = await Message.create({
+                    conversation_id: conversation._id,
+                    sender_type: 'admin', // AI responds as admin
+                    text: aiReplyText
+                  });
 
-                console.log("Sending auto-reply to:", session_id);
-                const autoReplyText = "Cảm ơn bạn đã liên hệ Jewelry Eco. Nhân viên tư vấn sẽ phản hồi bạn trong ít phút nữa nhé!";
-                const autoMsg = await Message.create({
-                  conversation_id: conversation._id,
-                  sender_type: 'admin',
-                  text: autoReplyText
-                });
+                  checkConv.last_message = aiReplyText;
+                  checkConv.unread_client += 1;
+                  await checkConv.save();
 
-                checkConv.last_message = autoReplyText;
-                checkConv.unread_client += 1;
-                await checkConv.save();
-
-                io.to(session_id).emit("receive_message", autoMsg);
-                io.to("admin_room").emit("receive_message", { ...autoMsg.toObject(), session_id });
-                io.to("admin_room").emit("conversation_updated", checkConv);
-              } catch (err) {
-                console.error("Auto-reply error:", err);
+                  io.to(session_id).emit("receive_message", autoMsg);
+                  io.to("admin_room").emit("receive_message", { ...autoMsg.toObject(), session_id });
+                  io.to("admin_room").emit("conversation_updated", checkConv);
+                }
               }
-            }, 1000);
+            } catch (err) {
+              console.error("AI Auto-reply error:", err);
+            }
         }
 
       } catch (error) {

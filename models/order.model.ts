@@ -113,7 +113,7 @@ const schema = new mongoose.Schema(
     // Order Status
     status: {
       type: String,
-      enum: ['pending', 'confirmed', 'processing', 'shipping', 'delivered', 'cancelled', 'refunded'],
+      enum: ['pending', 'confirmed', 'processing', 'shipping', 'delivered', 'return_requested', 'return_approved', 'returned', 'cancelled', 'refunded'],
       default: 'pending'
     },
     status_history: [{
@@ -148,6 +148,7 @@ const schema = new mongoose.Schema(
     customer_note: String,
     admin_note: String,
     cancellation_reason: String,
+    return_reason: String,
     
     // Stock Management
     stock_reserved: {
